@@ -1,0 +1,1170 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1520'/%3E%3Cpath d='M6 41 C16 35 38 31 58 37 C50 44 20 46 6 41Z' fill='%23f3e9d2'/%3E%3Cpath d='M30 37 L22 15 L27 15 L40 36Z' fill='%23e5604c'/%3E%3Cpath d='M46 36 C48 30 54 30 56 36Z' fill='%239fb4cf'/%3E%3Cpath d='M8 52 C22 48 42 54 56 50' fill='none' stroke='%23e5604c' stroke-width='3' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E"><meta name="description" content="An interactive, fully procedural 3D model of the Saltwind dune skiff: six times of day, a paint shop, a cinematic flyby and a look under the armor."><meta property="og:title" content="Saltwind Dune Skiff"><meta property="og:description" content="Fly, repaint and take apart a procedural desert skiff, built entirely in code."><meta name="theme-color" content="#131a3a"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Saltwind Dune Skiff</title>
+<script>/* Settings → Reduce motion: answer the reduced-motion query as "reduce" for this browser, before any script asks */
+try { if (localStorage.getItem('sw-reduce') === '1') { var mm0 = window.matchMedia.bind(window); window.matchMedia = function (q) { return /prefers-reduced-motion:\s*reduce/.test(q) ? { matches: true, media: q, addEventListener: function () {}, removeEventListener: function () {}, addListener: function () {}, removeListener: function () {} } : mm0(q); }; } } catch (e) {}</script>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+  /* Full-bleed 3D stage. The interface sits on its edges: title top-left, scene tools top-right,
+     telemetry on the right, and one control dock along the bottom. */
+  :root {
+    --page: #2a5c9c;
+    --ink: #0f1520;
+    --cream: #f3e9d2;
+    --cream-2: rgba(243, 233, 210, 0.72);   /* secondary text, never fainter */
+    --coral: #e5604c;                        /* the one accent: active state */
+    --line: rgba(243, 233, 210, 0.16);
+    --panel: rgba(15, 21, 32, 0.66);
+    --panel-solid: rgba(15, 21, 32, 0.9);
+    --hi: rgba(243, 233, 210, 0.1);
+    --display: "Anton", Impact, "Arial Narrow Bold", sans-serif;
+    --label: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    --body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;   /* running text */
+    --warn: #f5b83d;                         /* live weapons only, never a plain active state */
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --edge: max(20px, env(safe-area-inset-left, 0px));
+    --edge-r: max(20px, env(safe-area-inset-right, 0px));
+    --tap: 44px;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #131a3a; color-scheme: dark; } }
+  :root[data-theme="dark"] { --page: #131a3a; color-scheme: dark; }
+
+  html, body { height: 100%; }
+  body { background: var(--page); color: var(--cream); font-family: var(--label); position: relative; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+  #stage:active { cursor: grabbing; }
+  svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- shared surfaces ---------- */
+  .hud { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.9s ease; }
+  .hud > * { position: absolute; transition: opacity 0.35s ease, transform 0.45s var(--ease); }
+  /* a soft shade behind the title and tools, so cream text holds up against a pale midday sky */
+  .hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 170px; background: linear-gradient(rgba(10, 14, 22, 0.32), rgba(10, 14, 22, 0)); pointer-events: none; transition: opacity 0.35s ease; }
+  body.ui-hidden .hud::before, body.flyby .hud::before { opacity: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 32px rgba(4, 8, 14, 0.28); backdrop-filter: blur(12px) saturate(1.25); -webkit-backdrop-filter: blur(12px) saturate(1.25); pointer-events: auto; }
+  button { font: 600 14px/1 var(--label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream); background: transparent; border: 0; border-radius: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 14px; position: relative; transition: background 0.18s, color 0.18s, transform 0.12s; -webkit-tap-highlight-color: transparent; }
+  button:hover { background: var(--hi); }
+  button:active { transform: translateY(1px) scale(0.98); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--cream); outline-offset: -2px; }
+  .ico { width: var(--tap); padding: 0; }
+  .ico[aria-pressed="true"] { color: var(--coral); }
+
+  /* tooltips with the keyboard shortcut, pointer devices only */
+  @media (hover: hover) {
+    [data-tip]::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translate(-50%, 4px); white-space: nowrap; font: 600 13px/1 var(--label); letter-spacing: 0.06em; text-transform: none; color: var(--cream); background: var(--panel-solid); border: 1px solid var(--line); padding: 7px 9px; opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s var(--ease); z-index: 5; }
+    [data-key]::after { content: attr(data-tip) "  \00B7  " attr(data-key); }
+    .tip-down[data-tip]::after { bottom: auto; top: calc(100% + 10px); transform: translate(-50%, -4px); }
+    .tip-left[data-tip]::after { left: auto; right: 0; transform: translate(0, -4px); }
+    [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+    .tip-left[data-tip]:hover::after, .tip-left[data-tip]:focus-visible::after { transform: translate(0, 0); }
+  }
+
+  /* ---------- title ---------- */
+  .title { top: max(18px, env(safe-area-inset-top, 0px)); left: var(--edge); transform-origin: 0 0; text-shadow: 0 1px 3px rgba(15, 21, 32, 0.35), 0 1px 16px rgba(15, 21, 32, 0.5); }
+  .title.quiet { transform: scale(0.74); opacity: 0.85; }
+  .eyebrow { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+  .eyebrow span { color: var(--cream-2); padding: 0 0.5em; }
+  h1 { margin: 6px 0 6px; font: 400 clamp(34px, 4.6vw, 56px)/0.92 var(--display); text-transform: uppercase; letter-spacing: 0.01em; }
+  h1 em { font-style: normal; color: var(--coral); }
+  .stats { margin: 0; font-size: 13px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream-2); font-variant-numeric: tabular-nums; }
+
+  /* ---------- scene tools, top right ---------- */
+  .tools { top: max(18px, env(safe-area-inset-top, 0px)); right: calc(var(--edge-r) + var(--tap) + 8px); display: flex; align-items: stretch; gap: 8px; }
+  /* three clusters (scene, view, show) and a More menu */
+  .tg { display: flex; align-items: stretch; }
+  .ico .lbl { display: none; }
+  .menu .ico .lbl { display: inline; }
+  .sky { padding: 0 14px 0 12px; min-width: 96px; justify-content: flex-start; }
+  .sky .i-moon { display: none; }
+  .sky[aria-pressed="true"] .i-moon { display: inline; }
+  .sky[aria-pressed="true"] .i-sun { display: none; }
+  #dusk[aria-expanded="true"]::after { display: none; }
+  .sky svg { color: #f6c46a; }
+  .sky[aria-pressed="true"] svg { color: #cdd6ff; }
+  #uiToggle { top: max(18px, env(safe-area-inset-top, 0px)); right: var(--edge-r); }
+  #uiToggle .i-eyeoff { display: none; }
+  #uiToggle[aria-pressed="true"] .i-eye { display: none; }
+  #uiToggle[aria-pressed="true"] .i-eyeoff { display: block; }
+
+  /* ---------- telemetry ---------- */
+  .telemetry { top: calc(max(18px, env(safe-area-inset-top, 0px)) + var(--tap) + 12px); right: var(--edge-r); width: 188px; padding: 12px 14px 10px; }
+  .tm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+  .tm-head span:first-child { color: var(--cream-2); }
+  .tm-mode { display: inline-flex; align-items: center; gap: 7px; }
+  .tm-mode::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--coral); box-shadow: 0 0 0 0 rgba(229, 96, 76, 0.6); }
+  .telemetry.air .tm-mode::before { animation: pulse 1.8s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(229, 96, 76, 0.55); } 100% { box-shadow: 0 0 0 9px rgba(229, 96, 76, 0); } }
+  .telemetry dl { margin: 0; display: grid; gap: 7px; }
+  .tm-row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; row-gap: 4px; }
+  .tm-row dt { font-size: 13px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cream-2); }
+  .tm-row dd { margin: 0; font: 400 20px/1 var(--display); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; text-align: right; }
+  .tm-row dd small { font: 600 12px/1 var(--label); letter-spacing: 0.08em; color: var(--cream-2); margin-left: 3px; }
+  .tm-row i { grid-column: 1 / -1; height: 2px; background: var(--line); overflow: hidden; }
+  .tm-row i s { display: block; height: 100%; width: 100%; background: var(--cream); transform-origin: 0 50%; transform: scaleX(0); transition: transform 0.2s linear; }
+  .tm-row.thr i s { background: var(--coral); }
+
+  /* ---------- control dock ---------- */
+  .dock { left: 50%; bottom: max(18px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px; max-width: calc(100vw - 2 * var(--edge)); }
+  .grp { display: flex; align-items: center; gap: 8px; }
+  .cap { font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream-2); padding: 0 4px 0 10px; }
+  .vsep { width: 1px; align-self: stretch; background: var(--line); margin: 6px 6px; }
+  .seg { position: relative; display: flex; }
+  .seg button { z-index: 1; padding: 0 13px; }
+  .seg button:hover { background: transparent; color: #fff; }
+  .seg .ind { position: absolute; top: 0; bottom: 0; left: 0; width: 0; opacity: 0; transition: transform 0.32s var(--ease), width 0.32s var(--ease), opacity 0.2s; pointer-events: none; }
+  .seg-view .ind { background: rgba(243, 233, 210, 0.14); box-shadow: inset 0 -2px 0 var(--coral); }
+  .seg-mode .ind { background: var(--coral); }
+  .seg button[aria-pressed="true"] { color: #fff; }
+
+  .armor .slider { position: relative; display: flex; align-items: center; gap: 10px; height: var(--tap); padding: 0 10px 0 2px; }
+  .armor .i-layers { color: var(--cream-2); }
+  /* one slider everywhere. Armor and wear fill from the left and carry quarter ticks. */
+  input[type="range"] { -webkit-appearance: none; appearance: none; height: var(--tap); margin: 0; background: transparent; cursor: pointer; --v: 0%; --fill: transparent; --ticks: linear-gradient(transparent, transparent); }
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(var(--fill), var(--fill)) 0 0 / var(--v) 100% no-repeat, var(--ticks), rgba(243, 233, 210, 0.2); }
+  input[type="range"]::-moz-range-track { height: 4px; background: var(--ticks), rgba(243, 233, 210, 0.2); }
+  input[type="range"]::-moz-range-progress { height: 4px; background: var(--fill); }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; margin-top: -9px; background: var(--cream); border: 0; border-radius: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); transition: transform 0.15s; }
+  input[type="range"]::-moz-range-thumb { width: 14px; height: 22px; border: 0; border-radius: 0; background: var(--cream); }
+  input[type="range"]:active::-webkit-slider-thumb { transform: scaleY(1.12); }
+  #armor, #wear { --fill: var(--coral); --ticks: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(243, 233, 210, 0.5) calc(25% - 1px) 25%); }
+  #armor { width: 96px; } #wear { width: 82px; }
+  #armorOut, #wearOut { text-align: right; font: 400 18px/1 var(--display); font-variant-numeric: tabular-nums; }
+  #armorOut { min-width: 40px; } #wearOut { min-width: 36px; }
+
+  /* ---------- render menu ---------- */
+  .menu-wrap { position: relative; display: flex; }
+  .tools { z-index: 4; }
+  .menu { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: 290px; padding: 6px; display: grid; z-index: 6; background: var(--panel-solid); }
+  .menu button { justify-content: flex-start; width: 100%; padding: 0 12px; gap: 10px; text-align: left; }
+  .menu button small { margin-left: auto; white-space: nowrap; font: 500 13px/1 var(--label); letter-spacing: 0.04em; text-transform: none; color: var(--cream-2); }
+  .menu button i { width: 9px; height: 9px; border: 1.5px solid var(--cream-2); border-radius: 50%; flex: none; }
+  .menu button[aria-checked="true"] i { background: var(--coral); border-color: var(--coral); }
+  #render[data-mode]:not([data-mode="final"]) { color: var(--coral); }
+  #render[aria-expanded="true"]::after, #livery[aria-expanded="true"]::after, #more[aria-expanded="true"]::after { display: none; }
+  .more-menu { left: auto; right: 0; transform: none; width: 232px; }
+  .more-slot { display: contents; }
+  @media (hover: hover) {
+    /* inside the More menu the tooltip becomes the shortcut, set at the end of the row */
+    .more-menu button[data-tip]::after, .more-menu button[data-tip]:hover::after, .more-menu button[data-tip]:focus-visible::after { content: attr(data-key); position: static; transform: none; opacity: 1; margin-left: auto; padding: 0; border: 0; background: none; font: 600 13px/1 var(--label); letter-spacing: 0.06em; color: var(--cream-2); }
+  }
+  .time-menu { width: 280px; padding: 12px 14px 12px; gap: 10px; left: 0; transform: none; }
+  .time-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream-2); }
+  .time-row output { font: 400 22px/1 var(--display); letter-spacing: 0.02em; color: var(--cream); font-variant-numeric: tabular-nums; }
+  #hour { width: 100%; height: 32px; }
+  .time-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .time-now { min-height: 34px; font-size: 13px; margin-top: 4px; width: 100%; }
+  .time-now[aria-pressed="true"] { background: var(--coral); color: #fff; border-color: transparent; }
+  .time-presets button { min-height: 36px; padding: 0; justify-content: center; font-size: 13px; border: 1px solid var(--line); }
+  .time-presets button[aria-pressed="true"] { background: var(--coral); border-color: var(--coral); }
+  #sound .i-sound { display: none; }
+  #sound[aria-pressed="true"] .i-sound { display: block; }
+  #sound[aria-pressed="true"] .i-mute { display: none; }
+
+  /* ---------- part callouts (exploded view) ---------- */
+  .callouts { inset: 0; opacity: 0; transition: opacity 0.25s ease; }
+  .callouts svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .callouts path { fill: none; stroke: rgba(243, 233, 210, 0.75); stroke-width: 1; }
+  .callouts circle { fill: var(--coral); stroke: rgba(15, 21, 32, 0.6); stroke-width: 1; }
+  .call { position: absolute; left: 0; top: 0; padding: 6px 10px 6px 9px; background: rgba(15, 21, 32, 0.72); border-left: 2px solid var(--coral); white-space: nowrap; will-change: transform; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .call.l { border-left: 0; border-right: 2px solid var(--coral); text-align: right; }
+  .call b { display: block; font: 400 15px/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+  .call span { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; letter-spacing: 0.04em; color: var(--cream-2); }
+
+  /* ---------- Stage 9 ---------- */
+  .menu button.sq i { border-radius: 0; }
+  /* ---------- tuning panel ---------- */
+  .tune { top: calc(max(18px, env(safe-area-inset-top, 0px)) + var(--tap) + 12px); right: var(--edge-r); width: 300px; max-height: calc(100vh - 210px); overflow: auto; padding: 12px 16px 14px; z-index: 6; display: grid; gap: 6px; }
+  .tune[hidden] { display: none; }
+  .tn-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -8px 0 0; }
+  .tn-head h2 { margin: 0; font: 400 22px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; }
+  .tn-row { display: grid; gap: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream-2); }
+  .tn-row span { display: flex; justify-content: space-between; }
+  .tn-row output { color: var(--cream); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+  .tn-row input { width: 100%; height: 30px; --fill: var(--coral); }
+  .tune .row-btns { justify-content: flex-start; }
+  /* the ship switch: both names showing, the one flying lit */
+  .shipsw { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px 0 9px; width: auto; min-width: 0; }
+  .shipsw .i { margin-right: 3px; }
+  .shipsw span { font: 600 13px/1 var(--body); letter-spacing: 0.04em; padding: 5px 6px; border-radius: 6px; color: var(--cream-2); }
+  .shipsw .s0, .shipsw[aria-pressed="true"] .s5 { background: rgba(243, 233, 210, 0.16); color: var(--cream); }
+  .shipsw[aria-pressed="true"] .s0 { background: none; color: var(--cream-2); }
+  .shipsw[aria-pressed="true"] .s5 { background: #E2A529; color: #1F2124; }
+  @media (max-width: 760px) { .shipsw .i { display: none; } .shipsw span { padding: 4px 5px; } }
+  .log-sheet { max-width: 760px; }
+  .log-grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; margin: 8px 0 12px; }
+  @media (max-width: 760px) { .log-grid { grid-template-columns: 1fr; } }
+  .route { width: 100%; height: auto; display: block; }
+  .route .rt-p circle { fill: #f3e9d2; stroke: #0f1520; stroke-width: 2; }
+  .route text { fill: #f3e9d2; font: 600 10px var(--body); letter-spacing: 0.08em; }
+  .route .rt-s { font-size: 9px; fill: rgba(243, 233, 210, 0.85); }
+  .crew, .log-entries { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 7px; font: 400 14px/1.45 var(--body); }
+  .log-sheet h3 { font: 600 13px var(--body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream-2); margin: 4px 0 2px; }
+  .set-note { font-size: 13px; color: var(--cream-2); margin: 4px 0 10px; }
+  .fail-btns { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  #failReport { width: min(520px, 90vw); height: 140px; margin-top: 10px; font: 12px/1.4 ui-monospace, monospace; background: rgba(0, 0, 0, 0.35); color: #f3e9d2; border: 1px solid rgba(243, 233, 210, 0.3); border-radius: 8px; padding: 8px; }
+  /* embed: the scene alone, for a portfolio page */
+  body.embed .hud > *:not(.lb) { display: none !important; }
+  .clip-sheet video { width: 100%; border-radius: 8px; background: #000; margin: 8px 0; }
+  .clip-sheet .row-btns, .exp-sheet .row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .set-sheet { max-width: 460px; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); font: 500 15px var(--body); }
+  .set-row small { color: var(--cream-2); font-size: 12px; }
+  .set-row input[type=range] { width: 200px; }
+  .seg-s { display: inline-flex; gap: 4px; }
+  .seg-s button, .tog { min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--cream); font: 600 13px var(--body); }
+  .seg-s button[aria-pressed="true"], .tog[aria-pressed="true"] { background: var(--coral); border-color: transparent; color: #fff; }
+  .new-list { margin: 6px 0 16px; padding-left: 18px; display: grid; gap: 9px; font: 400 15px/1.45 var(--body); }
+  .card-lore { font-style: italic; color: var(--cream-2); margin: 6px 0 10px; }
+  .card-lore:empty { display: none; }
+  /* high contrast: solid panels, white text and borders, bigger small print */
+  body.hc .panel, body.hc .menu, body.hc .sheet { background: #05070c !important; border: 2px solid #fff !important; backdrop-filter: none !important; }
+  body.hc { --cream-2: #ffffff; --cream: #ffffff; --line: rgba(255, 255, 255, 0.85); }
+  body.hc small, body.hc .pt-cap, body.hc .stats { font-size: 14px !important; }
+  body.hc button:focus-visible { outline: 3px solid #ffd400 !important; outline-offset: 2px; }
+  body.ship05 #weapons, body.ship05 #loadMenu, body.ship05 #ptPattern, body.ship05 .pt-cap-pattern { display: none; }
+  body.tuning .telemetry { opacity: 0; pointer-events: none; }
+  @media (max-width: 760px) { .tune { top: calc(max(18px, env(safe-area-inset-top, 0px)) + 62px + var(--tap) + 8px); left: var(--edge); width: auto; max-height: 46vh; } }
+  /* ---------- paint shop ---------- */
+  #livery::before { content: ""; position: absolute; right: 9px; bottom: 9px; width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, var(--a, #D6C7A4) 0 50%, var(--b, #D44A3A) 50% 100%); box-shadow: 0 0 0 1.5px rgba(15, 21, 32, 0.8); }
+  .paint { width: 328px; padding: 14px 14px 12px; gap: 8px; left: 0; transform: none; }
+  .pt-head { display: grid; gap: 4px; }
+  .pt-cap { font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream-2); margin-top: 4px; }
+  .pt-head .pt-cap { margin-top: 0; }
+  .pt-name { font: 400 20px/1.1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; }
+  .pt-presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .pt-sw { min-height: 40px; padding: 0; border: 1px solid var(--line); background: linear-gradient(135deg, var(--a) 0 58%, var(--b) 58% 100%); }
+  .pt-sw:hover { background: linear-gradient(135deg, var(--a) 0 58%, var(--b) 58% 100%); filter: brightness(1.08); }
+  .pt-sw[aria-checked="true"] { outline: 2px solid var(--coral); outline-offset: 2px; }
+  .pt-cols { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: stretch; }
+  .pt-col { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 4px; border: 1px solid var(--line); cursor: pointer; min-height: var(--tap); box-sizing: border-box; }
+  .pt-col:hover { background: var(--hi); }
+  .pt-col input { -webkit-appearance: none; appearance: none; width: 32px; height: 32px; padding: 0; border: 1px solid rgba(243, 233, 210, 0.4); background: none; cursor: pointer; flex: none; }
+  .pt-col input::-webkit-color-swatch-wrapper { padding: 0; } .pt-col input::-webkit-color-swatch { border: 0; } .pt-col input::-moz-color-swatch { border: 0; }
+  .pt-col span { display: grid; gap: 2px; line-height: 1; min-width: 0; }
+  .pt-col b { font-size: 13px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+  .pt-col output { font: 500 13px/1 var(--label); letter-spacing: 0.04em; color: var(--cream-2); font-variant-numeric: tabular-nums; }
+  .pt-cols .ico { border: 1px solid var(--line); }
+  .pt-seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .pt-fin { grid-template-columns: repeat(4, 1fr); }
+  .paint .pt-seg button { justify-content: center; flex-direction: column; gap: 5px; min-height: 58px; padding: 6px 2px 5px; border: 1px solid var(--line); font-size: 12px; letter-spacing: 0.04em; }
+  .paint .pt-seg button[aria-pressed="true"] { border-color: var(--coral); box-shadow: inset 0 0 0 1px var(--coral); background: rgba(229, 96, 76, 0.12); }
+  .paint .pt-seg i { display: block; width: 100%; max-width: 46px; height: 22px; border: 1px solid rgba(243, 233, 210, 0.25); border-radius: 0; flex: none; }
+  /* little previews of each pattern and finish, in the current colours */
+  .pt-pattern-plain { background: var(--a); }
+  .pt-pattern-stripes { background: linear-gradient(var(--a) 0 22%, var(--b) 22% 38%, var(--a) 38% 50%, var(--b) 50% 66%, var(--a) 66%); }
+  .pt-pattern-chevron { background: linear-gradient(115deg, transparent 0 30%, var(--b) 30% 42%, transparent 42% 58%, var(--b) 58% 70%, transparent 70%) var(--a); }
+  .pt-pattern-camo { background: radial-gradient(ellipse 34% 48% at 26% 34%, color-mix(in srgb, var(--a), var(--b) 30%) 98%, transparent), radial-gradient(ellipse 28% 40% at 72% 66%, color-mix(in srgb, var(--a), #28241e 42%) 98%, transparent), radial-gradient(ellipse 22% 34% at 60% 22%, color-mix(in srgb, var(--a), #faf4e6 28%) 98%, transparent), var(--a); }
+  .pt-pattern-splinter { background: linear-gradient(28deg, transparent 0 30%, color-mix(in srgb, var(--a), var(--b) 45%) 30% 52%, transparent 52%), linear-gradient(-62deg, transparent 0 46%, color-mix(in srgb, var(--a), #28241e 42%) 46% 64%, transparent 64%), var(--a); }
+  .paint .pt-fin i { width: 26px; height: 26px; border-radius: 50%; }
+  .pt-finish-gloss { background: radial-gradient(circle at 34% 30%, #fff 0 9%, var(--a) 22% 60%, color-mix(in srgb, var(--a), #000 45%) 100%); }
+  .pt-finish-matte { background: radial-gradient(circle at 38% 34%, color-mix(in srgb, var(--a), #fff 18%) 0, var(--a) 55%, color-mix(in srgb, var(--a), #000 30%) 100%); }
+  .pt-finish-metallic { background: radial-gradient(circle at 34% 30%, #fff 0 6%, color-mix(in srgb, var(--a), #fff 35%) 18%, color-mix(in srgb, var(--a), #000 55%) 62%, color-mix(in srgb, var(--a), #fff 20%) 100%); }
+  .pt-finish-pearl { background: radial-gradient(circle at 34% 30%, #fff 0 8%, var(--a) 26%, color-mix(in srgb, var(--a), #b48cff 40%) 62%, color-mix(in srgb, var(--a), #6fd6c8 45%) 100%); }
+  .pt-reset { justify-self: start; min-height: 36px; margin-top: 2px; font-size: 13px; }
+  .paint { max-height: calc(100vh - 110px); overflow-y: auto; overscroll-behavior: contain; }
+  .pt-row { display: flex; gap: 6px; align-items: stretch; }
+  .pt-in { flex: 1; min-width: 0; height: 34px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: rgba(10, 14, 22, 0.35); color: var(--cream); font: 500 13px var(--body); letter-spacing: 0.04em; text-transform: uppercase; }
+  .pt-in:focus { outline: 2px solid var(--coral); outline-offset: 1px; }
+  .pt-in.pt-num { flex: 0 0 82px; }
+  #ptCode { text-transform: none; letter-spacing: 0; }
+  .pt-b { min-height: 34px; padding: 0 11px; font-size: 13px; flex: 1; }
+  .pt-saved { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; }
+  .pt-none { font-size: 12px; color: var(--cream-2); }
+  body.ship05 .pt-ident { display: none; }
+  /* walking from the jump seat to the hold */
+  .walk { position: absolute; left: 50%; top: calc(max(18px, env(safe-area-inset-top, 0px)) + var(--tap) + 14px); transform: translateX(-50%); pointer-events: auto; min-height: 40px; padding: 0 16px; font: 600 14px var(--body); letter-spacing: 0.04em; color: var(--cream); border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; }
+  .walk[hidden] { display: none; }
+  body.touring .walk, body.photo-on .walk { display: none; }
+  /* volume */
+  .vol { display: flex; align-items: center; gap: 10px; padding: 6px 12px 8px; font: 500 13px var(--body); color: var(--cream-2); }
+  .vol input { flex: 1; min-width: 90px; }
+  .wipe { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .wipe .wh { position: absolute; top: 0; bottom: 0; left: 50%; width: 44px; margin-left: -22px; padding: 0; pointer-events: auto; cursor: ew-resize; background: transparent; touch-action: none; }
+  .wipe .wh::before { content: ""; position: absolute; top: 0; bottom: 0; left: 21px; width: 2px; background: var(--cream); box-shadow: 0 0 10px rgba(0, 0, 0, 0.4); }
+  .wipe .wh i { position: absolute; top: 50%; left: 6px; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; background: var(--cream); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+  .wipe .wl, .wipe .wr { position: absolute; top: 50%; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; background: var(--panel-solid); padding: 6px 9px; }
+  .wipe .wl { right: calc(50% + 30px); } .wipe .wr { left: calc(50% + 30px); }
+  .card { position: absolute; z-index: 5; right: var(--edge-r); top: 50%; transform: translateY(-50%); width: min(320px, calc(100vw - 40px)); padding: 18px 20px 16px; pointer-events: auto; }
+  .card .x { position: absolute; top: 4px; right: 4px; }
+  .card-k { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--coral); }
+  .card h2 { margin: 4px 0 8px; font: 400 26px/1 var(--display); text-transform: uppercase; }
+  .card p { margin: 0 0 12px; font: 400 15px/1.5 var(--body); }
+  .card dl { margin: 0 0 14px; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .card dt { font-size: 13px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cream-2); }
+  .card dd { margin: 0; font-size: 15px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .tour { position: absolute; z-index: 5; left: 50%; bottom: max(18px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(620px, calc(100vw - 40px)); padding: 14px 18px 12px; pointer-events: auto; }
+  .tour-top { display: flex; align-items: center; gap: 12px; }
+  .tour-n { font: 400 18px/1 var(--display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+  .tour-bar { flex: 1; height: 2px; background: rgba(243, 233, 210, 0.2); } .tour-bar i { display: block; height: 100%; background: var(--coral); width: 0; }
+  .tour p { margin: 10px 0 0; font: 400 16px/1.5 var(--body); min-height: 4.5em; }
+  .tour .row-btns { margin-top: 8px; }
+  body.touring .dock, body.touring .telemetry, body.touring .callouts, body.touring .weapons, body.touring .hint, body.exploded .hint { opacity: 0; pointer-events: none; }
+  /* shown once, on the first visit, until the scene is touched */
+  .hint { left: 50%; bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 92px); transform: translate(-50%, 6px); display: flex; align-items: center; gap: 18px; padding: 0 0 0 16px; white-space: nowrap; font-size: 14px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0; }
+  .hint.on { opacity: 1; transform: translate(-50%, 0); }
+  .hint > span { display: inline-flex; align-items: center; gap: 8px; }
+  .hint svg { color: var(--cream-2); }
+  .hint .touch { display: none; }
+  @media (pointer: coarse) { .hint .touch { display: inline; } .hint .mouse { display: none; } }
+  body.flyby .tools, body.flyby .title { opacity: 0; pointer-events: none; }
+  /* ---------- weapons panel ---------- */
+  .weapons { left: var(--edge); top: 50%; transform: translateY(-50%); width: 150px; padding: 8px 0 10px; display: grid; }
+  .wp-head, .wp-n { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 12px 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream-2); }
+  .wp-head span:last-child { color: var(--cream); }
+  .weapons button { justify-content: flex-start; width: 100%; padding: 0 12px; }
+  .weapons button[aria-pressed="true"] { background: var(--warn); color: var(--ink); }
+  /* safe: one button. Armed: the whole panel, marked in the warning colour. */
+  .weapons:not(:has(#wArm[aria-pressed="true"])) { padding: 0; }
+  .weapons:not(:has(#wArm[aria-pressed="true"])) :is(.wp-head, #wFire, #wMis, #wCam, .wp-n) { display: none; }
+  .weapons:has(#wArm[aria-pressed="true"]) { box-shadow: inset 0 2px 0 var(--warn), 0 10px 32px rgba(4, 8, 14, 0.28); }
+  .weapons:has(#wArm[aria-pressed="true"]) .w-x { display: none; }
+  .weapons:has(#wArm[aria-pressed="true"]) #wState { color: var(--warn); }
+  .weapons button[aria-disabled="true"] { color: var(--cream-2); }
+  .weapons #wCam[aria-pressed="true"] { background: transparent; color: var(--cream); box-shadow: inset 3px 0 0 var(--coral); }
+  .weapons #wCam[aria-pressed="false"] { color: var(--cream-2); }
+  .wp-n { margin-top: 6px; padding: 8px 12px 0; border-top: 1px solid var(--line); }
+  .wp-n b { font: 400 20px/1 var(--display); letter-spacing: 0.02em; color: var(--cream); font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) {
+    .weapons { top: calc(max(18px, env(safe-area-inset-top, 0px)) + 62px + var(--tap) + 8px); left: auto; right: var(--edge-r); transform: none; width: var(--tap); padding: 0; }
+    .weapons button { padding: 0; justify-content: center; } .weapons button span, .wp-head, .wp-n > span { display: none; }
+    .wp-n { margin: 0; padding: 8px 0; justify-content: center; } .wp-n b { font-size: 15px; }
+  }
+  @media (max-height: 560px) and (min-width: 761px) { .weapons { display: none; } }
+  .photo { position: absolute; z-index: 5; left: 50%; bottom: max(18px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 10px 14px; padding: 12px 14px; width: max-content; max-width: calc(100vw - 40px); pointer-events: auto; }
+  .ph-f { display: grid; gap: 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cream-2); }
+  .ph-f b { color: var(--cream); font-variant-numeric: tabular-nums; margin-left: 4px; }
+  .ph-f input { width: 140px; height: 30px; }
+  .photo { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+  .ph-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 10px 14px; }
+  .ph-f select { height: 36px; min-width: 132px; padding: 0 8px; background: var(--panel-solid); color: var(--cream); border: 1px solid var(--line); border-radius: 0; font: 600 13px/1 var(--label); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+  .ph-f select:focus-visible { outline: 2px solid var(--cream); outline-offset: -2px; }
+  #focusBtn[aria-pressed="true"], #phGrid[aria-pressed="true"], #phWing[aria-pressed="true"], #phTimer[aria-pressed="true"] { background: var(--coral); border-color: var(--coral); }
+  /* photo frame: darkens what the chosen shape leaves out; thirds lines when the grid is on */
+  .pframe { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+  .pbox { position: absolute; }
+  .pbox.masked { box-shadow: 0 0 0 200vmax rgba(4, 6, 10, 0.58); outline: 1px solid rgba(243, 233, 210, 0.55); }
+  .pbox.grid { background:
+      linear-gradient(90deg, transparent calc(33.333% - 0.5px), rgba(243, 233, 210, 0.5) 0 calc(33.333% + 0.5px), transparent 0 calc(66.666% - 0.5px), rgba(243, 233, 210, 0.5) 0 calc(66.666% + 0.5px), transparent 0),
+      linear-gradient(transparent calc(33.333% - 0.5px), rgba(243, 233, 210, 0.5) 0 calc(33.333% + 0.5px), transparent 0 calc(66.666% - 0.5px), rgba(243, 233, 210, 0.5) 0 calc(66.666% + 0.5px), transparent 0); }
+  .pcount { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; pointer-events: none; font: 400 140px/1 var(--display); color: var(--cream); text-shadow: 0 4px 30px rgba(0, 0, 0, 0.5); }
+  body.photo-on .hud { opacity: 0; pointer-events: none; } body.photo-on .hud * { pointer-events: none !important; }
+  @media (max-width: 760px) { .card { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 184px); transform: none; } .ph-f input { width: 110px; } .ph-f select { min-width: 0; width: 140px; } .ph-row { gap: 8px 10px; } }
+
+  /* ---------- overlays ---------- */
+  .overlay { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(6, 10, 16, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); padding: 20px; animation: fade 0.2s ease; }
+  @keyframes fade { from { opacity: 0; } }
+  .sheet { background: var(--panel-solid); border: 1px solid var(--line); padding: 22px 24px 18px; max-width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto; position: relative; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+  .sheet h2 { margin: 0 0 14px; font: 400 26px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; }
+  .sheet .x { position: absolute; top: 6px; right: 6px; }
+  .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 28px; margin: 0; }
+  .keys div { display: flex; justify-content: space-between; gap: 12px; align-items: center; font-size: 15px; font-weight: 500; letter-spacing: 0.03em; border-bottom: 1px solid var(--line); padding: 6px 0; }
+  kbd { font: 600 13px/1 var(--label); letter-spacing: 0.06em; min-width: 26px; text-align: center; padding: 5px 7px; border: 1px solid rgba(243, 233, 210, 0.35); border-bottom-width: 2px; color: var(--cream); }
+  .keys + p { margin: 14px 0 0; font: 400 14px/1.5 var(--body); color: var(--cream-2); }
+  .keys button.kb { background: none; border: 0; padding: 0; margin: 0 0 0 4px; cursor: pointer; color: inherit; min-height: 30px; }
+  .keys button.kb:hover kbd, .keys button.kb:focus-visible kbd { background: var(--hi); }
+  .keys button.kb.changed kbd { border-color: var(--cream); }
+  .keys button.kb.listen kbd { border-color: var(--coral); color: var(--coral); min-width: 40px; }
+  .keys-tip { margin: 10px 0 0; font: 400 14px/1.5 var(--body); color: var(--cream-2); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .about { max-width: min(760px, 100%); padding: 26px 28px 22px; }
+  .about .eyebrow { color: var(--cream-2); margin-bottom: 8px; }
+  .about h2 { font-size: 34px; margin-bottom: 10px; }
+  .about .lede { margin: 0 0 16px; font: 400 17px/1.5 var(--body); max-width: 60ch; }
+  .about .lede b { font-weight: 600; color: var(--coral); }
+  .stat-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .stat-row div { padding: 12px 10px 10px 0; }
+  .stat-row b { display: block; font: 400 26px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .stat-row span { display: block; margin-top: 4px; font-size: 13px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cream-2); }
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 26px; }
+  .cols h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--coral); }
+  .cols p, .about .fine { margin: 0; font: 400 15px/1.55 var(--body); }
+  .about .fine { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--cream-2); font-size: 14px; }
+  .quality { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .quality .cap { padding-left: 0; }
+  .seg-q { border: 1px solid var(--line); }
+  .seg-q .ind { background: var(--coral); }
+  .seg-q button { min-height: 38px; padding: 0 14px; }
+  .q-now { font-size: 14px; font-weight: 500; color: var(--cream-2); letter-spacing: 0.02em; }
+  .shot img { display: block; max-height: calc(100vh - 190px); width: auto; border: 1px solid var(--line); }
+  .shot figure { margin: 0; }
+  .shot figcaption { margin-top: 10px; font: 400 14px/1.5 var(--body); color: var(--cream-2); }
+  .row-btns { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+  .btn { border: 1px solid var(--line); padding: 0 16px; }
+  .btn.primary { background: var(--coral); border-color: var(--coral); }
+  /* letterbox: cinema bars that slide in for the flyby, sized to a 2.39:1 frame but never more than 12% of
+     the height each, so a phone held upright keeps most of its picture */
+  .lb { position: absolute; inset: 0; z-index: 9; pointer-events: none; }
+  .chap { position: fixed; left: 50%; bottom: max(3vh, 18px); transform: translate(-50%, 8px); z-index: 10; pointer-events: none; display: flex; align-items: baseline; gap: 12px; color: var(--cream); opacity: 0; transition: opacity 0.9s ease, transform 0.9s ease; text-transform: uppercase; }
+  .chap.on { opacity: 1; transform: translate(-50%, 0); }
+  .chap b { font: 400 28px/1 var(--display); color: var(--coral); letter-spacing: 0.04em; }
+  .chap span { font: 600 15px/1 var(--body); letter-spacing: 0.28em; }
+  .wp-chal { width: 100%; min-height: 34px; font-size: 13px; margin-top: 4px; }
+  .weapons .wp-load { min-height: 34px; font-size: 13px; margin-top: 4px; gap: 8px; }
+  .weapons .wp-load b { font-weight: 700; color: var(--cream); }
+  .weapons .wp-load > span { white-space: nowrap; letter-spacing: 0.02em; font-size: 12px; color: var(--cream-2); }
+  .weapons:has(#wArm[aria-pressed="true"]) .wp-load { display: none; }
+  .load-menu { position: absolute; left: calc(var(--edge) + 160px); top: 50%; transform: translateY(-50%); width: 250px; padding: 8px 0; display: grid; z-index: 6; }
+  .load-menu[hidden] { display: none; }
+  .lm-head { padding: 2px 14px 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cream-2); }
+  .lm-head span { display: block; letter-spacing: 0.03em; text-transform: none; font-weight: 400; font: 400 13px/1.4 var(--body); }
+  .load-menu button { display: grid; justify-content: stretch; justify-items: start; gap: 3px; text-align: left; width: 100%; padding: 8px 14px; background: none; border: 0; color: var(--cream); cursor: pointer; box-shadow: inset 3px 0 0 transparent; }
+  .load-menu button:hover, .load-menu button:focus-visible { background: var(--hi); }
+  .load-menu button[aria-checked="true"] { box-shadow: inset 3px 0 0 var(--coral); }
+  .load-menu button b { font-weight: 600; font-size: 15px; letter-spacing: 0.03em; }
+  .load-menu button span { font: 400 13px/1.35 var(--body); letter-spacing: 0.01em; text-transform: none; color: var(--cream-2); }
+  @media (max-width: 760px) { .load-menu { left: auto; right: calc(var(--edge-r) + var(--tap) + 8px); top: calc(max(18px, env(safe-area-inset-top, 0px)) + 62px + var(--tap) + 8px); transform: none; width: min(250px, calc(100vw - 100px)); } }
+  .wp-chal[aria-pressed="true"] { background: var(--coral); color: #fff; border-color: transparent; }
+  .lb i { position: absolute; left: 0; right: 0; height: min(12vh, max(0px, calc((100vh - 100vw / 2.39) / 2))); background: #04060a; transition: transform 1.1s var(--ease); }
+  .lb i:first-child { top: 0; transform: translateY(-101%); }
+  .lb i:last-child { bottom: 0; transform: translateY(101%); }
+  body.flyby .lb i { transform: none; }
+  .toast { position: absolute; left: 50%; top: 22px; transform: translate(-50%, -8px); z-index: 30; background: var(--panel-solid); border: 1px solid var(--line); padding: 10px 14px; font-size: 14px; font-weight: 500; letter-spacing: 0.04em; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.25s var(--ease); }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- fallback when WebGL is missing ---------- */
+  .fail { display: none; max-width: 440px; padding: 28px; text-align: center; text-transform: none; letter-spacing: 0.02em; font-weight: 500; line-height: 1.5; pointer-events: auto; }
+  .fail svg { width: 160px; height: 160px; color: var(--cream); stroke-width: 0.8; }
+  .fail h2 { margin: 6px 0 8px; font: 400 30px/1 var(--display); text-transform: uppercase; }
+  .fail p { margin: 0; font: 400 16px/1.5 var(--body); color: var(--cream-2); }
+  body.failed .veil { opacity: 1 !important; pointer-events: auto; }
+  body.failed .veil-text, body.failed .hud, body.failed .skip { display: none; }
+  body.failed .fail { display: block; }
+
+  /* ---------- states ---------- */
+  .veil { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(110% 70% at 50% 112%, rgba(229, 96, 76, 0.24), transparent 62%), linear-gradient(rgba(6, 10, 18, 0.35), transparent 55%), var(--page); font: 600 15px var(--label); letter-spacing: 0.12em; text-transform: uppercase; transition: opacity 0.6s; pointer-events: none; }
+  body.ready .veil { opacity: 0; }
+  .veil { z-index: 10; }
+  .load { display: grid; gap: 14px; justify-items: center; }
+  .lsk { width: min(300px, 72vw); height: auto; overflow: visible; margin-bottom: 4px; }
+  .lsk path { fill: none; stroke: var(--cream); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+    stroke-dasharray: 1 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.5s var(--ease); }
+  .lsk .acc { stroke: var(--coral); stroke-width: 2; }
+  .lsk .glass { stroke: #9fb4cf; }
+  .lsk .sand { stroke: rgba(243, 233, 210, 0.45); stroke-dasharray: 0.012 0.018; stroke-dashoffset: 0; opacity: 0; transition: opacity 0.6s; }
+  .lsk.go .sand { opacity: 1; animation: lsand 2.4s linear infinite; }
+  @keyframes lsand { to { stroke-dashoffset: -0.06; } }
+  .lsk .glow { fill: var(--coral); opacity: 0; transition: opacity 0.6s; filter: drop-shadow(0 0 6px rgba(229, 96, 76, 0.9)); }
+  .lsk.lit .glow { opacity: 1; animation: lglow 1.6s ease-in-out infinite; }
+  @keyframes lglow { 50% { opacity: 0.45; } }
+  .l-eyebrow { margin: 0; font-size: 13px; letter-spacing: 0.16em; color: var(--cream-2); }
+  .l-title { margin: -6px 0 6px; font: 400 44px/1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; color: var(--cream); }
+  .l-title em { font-style: normal; color: var(--coral); }
+  .l-label { font-size: 13px; letter-spacing: 0.14em; color: var(--cream-2); min-height: 1em; }
+  @media (prefers-reduced-motion: reduce) { .lsk path { transition: none; } .lsk.go .sand, .lsk.lit .glow { animation: none; } }
+  .load .bar { width: min(240px, 60vw); height: 2px; background: rgba(243, 233, 210, 0.2); overflow: hidden; }
+  .load .bar i { display: block; height: 100%; width: 100%; background: var(--coral); transform-origin: 0 50%; transform: scaleX(0.04); transition: transform 0.4s var(--ease); }
+  body.loading .hud, body.loading .skip { visibility: hidden; }
+  body.intro .hud { opacity: 0; }
+  body.intro .hud * { pointer-events: none !important; }
+  .skip { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; font: 600 13px var(--label); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; opacity: 0; transition: opacity 0.6s; pointer-events: none; text-shadow: 0 1px 8px rgba(15, 21, 32, 0.6); }
+  body.intro.ready .skip { opacity: 0.8; }
+  body.ui-hidden .hud > :not(#uiToggle) { opacity: 0; pointer-events: none; }
+  body.ui-hidden .hud > :not(#uiToggle) * { pointer-events: none !important; }
+  body.ui-hidden #uiToggle { opacity: 0.55; }
+  body.ui-hidden .callouts { visibility: hidden; }
+  body.exploded .telemetry, body.exploded .weapons { opacity: 0; pointer-events: none; }
+  body.ui-hidden #uiToggle:hover, body.ui-hidden #uiToggle:focus-visible { opacity: 1; }
+
+  /* ---------- smaller screens ---------- */
+  .brk { display: none; }
+  /* below a very wide window the view and flight buttons keep their names, set under the icon */
+  @media (max-width: 1680px) {
+    .seg-view button, .seg-mode button { flex-direction: column; gap: 4px; min-width: 48px; min-height: 52px; padding: 6px 6px 5px; }
+    .seg-view button span, .seg-mode button span { font-size: 12px; line-height: 1; letter-spacing: 0.04em; }
+  }
+  @media (max-width: 1280px) { .dock .cap { display: none; } .grp:first-child .seg { margin-left: 2px; } }
+  @media (max-width: 1100px) { #armor { width: 72px; } #wear { width: 64px; } .grp { gap: 4px; } .armor .slider { gap: 6px; padding-right: 4px; } }
+  /* tablets and narrow windows: buttons on one row of the dock, sliders on the next */
+  @media (max-width: 980px) {
+    .dock { flex-wrap: wrap; justify-content: center; left: var(--edge); right: var(--edge-r); transform: none; margin: 0 auto; max-width: 640px; }
+    .vsep.v2 { display: none; }
+    .brk.b2 { display: block; flex: 0 0 calc(100% - 12px); height: 1px; background: var(--line); margin: 2px 0; }
+    #armor, #wear { width: 120px; }
+    .hint { bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 148px); }
+    .sky { min-width: 0; padding: 0 12px; } .sky span { display: none !important; }
+  }
+  /* a phone on its side has no room for two rows: icons only and short sliders, as one row */
+  @media (max-width: 980px) and (min-width: 761px) and (max-height: 520px) {
+    .dock { flex-wrap: nowrap; left: 50%; right: auto; transform: translateX(-50%); margin: 0; max-width: calc(100vw - 2 * var(--edge)); }
+    .vsep.v2 { display: block; } .brk.b2 { display: none; }
+    .seg-view button, .seg-mode button { flex-direction: row; min-width: 0; width: 40px; min-height: var(--tap); padding: 0; }
+    .seg-view button span, .seg-mode button span { display: none; }
+    #armor { width: 54px; } #wear { width: 48px; } #armorOut, #wearOut { min-width: 34px; font-size: 15px; }
+  }
+  @media (max-width: 760px) {
+    .title.quiet { transform: none; opacity: 1; }
+    h1 { font-size: 34px; }
+    .stats { display: none; }
+    .title { right: calc(var(--edge-r) + var(--tap) + 8px); } .eyebrow { font-size: 12px; }
+    /* one bar under the title. Its buttons share the width, and every menu opens across the whole bar. */
+    .tools { top: calc(max(18px, env(safe-area-inset-top, 0px)) + 62px); left: var(--edge); right: var(--edge-r); gap: 0; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 32px rgba(4, 8, 14, 0.28); backdrop-filter: blur(12px) saturate(1.25); -webkit-backdrop-filter: blur(12px) saturate(1.25); pointer-events: auto; }
+    .tg { display: contents; }
+    .tg > .ico, .tg > .menu-wrap { flex: 1 1 0; min-width: 0; width: auto; }
+    .tg > .menu-wrap > button { width: 100%; }
+    .tools .menu-wrap { position: static; }
+    .tools .menu { left: 0; right: 0; width: auto; transform: none; }
+    .about .stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cols { grid-template-columns: 1fr; }
+    .call span { display: none; }
+    .telemetry { top: calc(max(18px, env(safe-area-inset-top, 0px)) + 62px + var(--tap) + 8px); right: auto; left: var(--edge); width: auto; padding: 8px 12px; }
+    .telemetry .tm-head { display: none; }
+    .telemetry dl { grid-template-columns: repeat(4, auto); gap: 14px; }
+    .tm-row { grid-template-columns: auto; } .tm-row dd { text-align: left; font-size: 17px; } .tm-row i { display: none; }
+    /* dock: views, then flight modes, then the two sliders side by side */
+    .dock { max-width: none; gap: 0 4px; }
+    .vsep { display: none; }
+    .brk.b1, .brk.b2 { display: block; flex: 0 0 100%; height: 1px; background: var(--line); margin: 0; }
+    .dock .grp:not(.armor) { width: 100%; } .dock .seg { flex: 1; }
+    .grp:first-child .seg { margin-left: 0; }
+    .seg-view button, .seg-mode button { flex: 1 1 0; min-width: 0; padding: 6px 2px 5px; }
+    .seg-view button span, .seg-mode button span { font-size: 11px; letter-spacing: 0.02em; }
+    .grp.armor { flex: 1 1 0; min-width: 0; }
+    .armor .slider { flex: 1; min-width: 0; gap: 6px; padding: 0 4px 0 6px; }
+    #armor, #wear { flex: 1; min-width: 0; width: 0; }
+    #armorOut, #wearOut { min-width: 34px; font-size: 15px; }
+    .hint { bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 180px); flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 44px 8px 14px; } .hint > span { min-height: 30px; } .hint .x { position: absolute; top: 0; right: 0; }
+  }
+  @media (max-height: 520px) and (min-width: 761px) { .telemetry { display: none; } .hint { display: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .hud, .hud > *, .veil, .skip, button, .seg .ind, .toast, .tm-row i s, .callouts, .lb i { transition: none !important; }
+    .telemetry.air .tm-mode::before { animation: none; }
+    .overlay { animation: none; }
+  }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- one line icon set: 24 grid, 1.6 stroke, round caps -->
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.6 14.6A8 8 0 1 1 9.4 4.4a6.4 6.4 0 0 0 10.2 10.2z"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12.5" rx="9" ry="4.2" transform="rotate(-14 12 12.5)"/><circle cx="12" cy="12.5" r="2.3"/><path d="M17.4 6.9l2.9.8-.9 2.8"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.6 13a7.6 7.6 0 1 0 2.3-6.4"/><path d="M5 3.6v3.9h3.9"/><path d="M12 9v3.2l2.2 1.6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8.5h3.6l1.6-2.5h6.6l1.6 2.5h3.6V19h-17z"/><circle cx="12" cy="13.3" r="3.4"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.8" y="6.2" width="18.4" height="11.6" rx="1.5"/><path d="M6.4 10h.8M9.8 10h.8M13.2 10h.8M16.6 10h.8M7.6 14h8.8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.6-6.3 9.5-6.3S21.5 12 21.5 12s-3.6 6.3-9.5 6.3S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.9"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M9.6 6c.8-.2 1.6-.3 2.4-.3 5.9 0 9.5 6.3 9.5 6.3a17 17 0 0 1-2.3 3M6.3 7.6C3.9 9.3 2.5 12 2.5 12s3.6 6.3 9.5 6.3c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a2.9 2.9 0 0 0 4.2 4.2M4 4l16 16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3.2l8 4.4v8.8l-8 4.4-8-4.4V7.6z"/><path d="M4 7.6l8 4.4 8-4.4M12 12v8.8"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.4M12 7.6v.2"/></symbol>
+  <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6L18.8 12z"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.4a8.6 8.6 0 1 0 0 17.2c1.3 0 1.9-.8 1.9-1.7 0-1.2-1-1.4-1-2.5 0-.9.7-1.6 1.7-1.6h2.2a3.9 3.9 0 0 0 3.9-3.9C20.7 6.7 16.8 3.4 12 3.4z"/><circle cx="7.6" cy="11.4" r="1.1"/><circle cx="10.4" cy="7.6" r="1.1"/><circle cx="15" cy="7.8" r="1.1"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="1"/><path d="M15.5 8.5V4.5h-11v11h4"/></symbol>
+  <!-- the skiff, drawn the same way from each camera -->
+  <symbol id="i-hero" viewBox="0 0 24 24"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><path d="M6.5 14.2c2.2-1.7 8.6-1.9 11-.4-2.7 1.8-8.2 2-11 .4z"/><path d="M11.3 13v-4.6l3.3 4.3"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><path d="M2.8 14.4c2.6-2.3 13.4-2.7 18.4-.5-4.7 2.7-13.8 2.9-18.4.5z"/><path d="M10 12.6V5.2l5.8 7"/><path d="M8 15.6l-1 3M16 15.6l1 3"/></symbol>
+  <symbol id="i-top" viewBox="0 0 24 24"><path d="M2.8 12c3.1-2.5 14.3-2.5 18.4 0-4.1 2.5-15.3 2.5-18.4 0z"/><path d="M9.5 10.3L7.3 4.4h3.1l3.2 5.6M9.5 13.7l-2.2 5.9h3.1l3.2-5.6"/></symbol>
+  <symbol id="i-front" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="3.2"/><path d="M9.3 12L4 6.2M14.7 12L20 6.2M10.3 16.4l-1.6 3.4M13.7 16.4l1.6 3.4"/></symbol>
+  <symbol id="i-engines" viewBox="0 0 24 24"><circle cx="7.6" cy="9.6" r="3.4"/><circle cx="16.4" cy="9.6" r="3.4"/><circle cx="12" cy="16.6" r="3.4"/><circle cx="7.6" cy="9.6" r="1" /><circle cx="16.4" cy="9.6" r="1"/><circle cx="12" cy="16.6" r="1"/></symbol>
+  <symbol id="i-landed" viewBox="0 0 24 24"><path d="M4 12c2.5-2.1 13-2.4 16-.4-4 2.4-12 2.6-16 .4z"/><path d="M8.2 13.4l-1.6 4.4M15.8 13.4l1.6 4.4M2.5 18.6h19"/></symbol>
+  <symbol id="i-hover" viewBox="0 0 24 24"><path d="M4 8.2c2.5-2.1 13-2.4 16-.4-4 2.4-12 2.6-16 .4z"/><path d="M8.6 13.4h2.2M13.2 13.4h2.2M6 16h2.2M10.9 16h2.2M15.8 16h2.2M2.5 19h19"/></symbol>
+  <symbol id="i-cruise" viewBox="0 0 24 24"><path d="M8.5 12c2.5-2.1 9.6-2.4 12.7-.4-3.6 2.4-9.2 2.6-12.7.4z"/><path d="M2.6 9.4h4.2M2 12h4.6M2.6 14.6h4.2"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M7.500 5.500v13M16.500 5.500v13M3.500 10h4M3.500 14h4M16.500 10h4M16.500 14h4"/></symbol>
+  <symbol id="i-base" viewBox="0 0 24 24"><path d="M3.500 19v-6.500a8.500 8.500 0 0 1 17 0V19"/><path d="M8.500 19v-5h7v5M2.500 19h19"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.4"/><path d="M12 2.8v5M12 16.2v5M2.8 12h5M16.2 12h5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5.5 13.5h5.8L10.2 21l8.3-10.6h-6z"/></symbol>
+  <symbol id="i-missile" viewBox="0 0 24 24"><path d="M6.2 17.8l2.6-.8 9-9c1.2-1.2 1.6-3 1.5-4.300-1.300-.1-3.100.3-4.300 1.500l-9 9z"/><path d="M12.200 7.600l4.200 4.200M6.200 17.800l1.200-4.600M6.200 17.800l4.600-1.200M4 20l1.400-1.400"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol>
+  <symbol id="i-wear" viewBox="0 0 24 24"><path d="M4.5 4.500h15v15h-15z"/><path d="M9.200 4.500l1.600 3.600-2.300 2.200 1.700 2.400M19.500 13.200l-3.200 1.300-.6 2.800-2.700.2-1 2"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.800" cy="10.800" r="6.300"/><path d="M15.400 15.400l5 5M8.300 10.800h5M10.800 8.300v5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></symbol>
+  <symbol id="i-ship" viewBox="0 0 24 24"><path d="M4.5 15.5h11.8l3.2-2.6-1.4-1.9h-3.4L12.6 5.5H8.4l1.3 5.5H5.2L3 8.2v4.6z"/><circle cx="9.5" cy="17.6" r="1.7"/><path d="M16.6 11V8.2"/></symbol>
+  <symbol id="i-seat" viewBox="0 0 24 24"><path d="M7 3.500h4.500l1 9.500H17a2 2 0 0 1 2 2v1.500H8.500z"/><path d="M8.500 16.500l-1.500 4M17 16.500l1.500 4M5 9h3"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M5 4v16M12 4v16M19 4v16"/><path d="M3 15h4M10 8h4M17 13h4"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8.500h14.500M15 5l3.500 3.500L15 12M20 15.500H5.500M9 12l-3.500 3.500L9 19"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.6l8.4 4.4-8.4 4.4L3.6 8z"/><path d="M3.6 12.2L12 16.6l8.4-4.4"/><path d="M3.6 16.2L12 20.6l8.4-4.4"/></symbol>
+</svg>
+
+<canvas id="stage" tabindex="0" aria-label="Interactive 3D model of the Saltwind dune skiff. Drag to orbit, scroll to zoom."></canvas>
+<div class="veil" id="veil"><div class="load veil-text">
+    <!-- the skiff draws itself in as the page loads: each line starts at its own point in the progress -->
+    <svg class="lsk" viewBox="0 0 320 120" aria-hidden="true">
+      <path pathLength="1" data-d="0" class="sand" d="M8 106 C60 99 112 110 168 103 S270 98 312 105"/>
+      <path pathLength="1" data-d="0.04" d="M30 66 C70 54 190 46 292 60 C297 62 297 66 290 68 C210 80 90 82 30 72 Z"/>
+      <path pathLength="1" data-d="0.16" d="M70 67 C140 61 220 58 280 63"/>
+      <path pathLength="1" data-d="0.24" class="acc" d="M150 58 L118 17 L133 15 L178 56"/>
+      <path pathLength="1" data-d="0.3" d="M62 63 L45 38 L55 37 L79 61"/>
+      <path pathLength="1" data-d="0.36" class="glass" d="M230 56 C238 43 262 43 275 56"/>
+      <path pathLength="1" data-d="0.42" d="M20 59 L40 59 L40 76 L20 76 Z M14 61 L20 63 L20 72 L14 74"/>
+      <path pathLength="1" data-d="0.5" d="M112 78 L104 98 M98 98 H112 M210 76 L218 98 M212 98 H226"/>
+      <circle class="glow" cx="12" cy="67.5" r="3.2"/>
+    </svg>
+    <p class="l-eyebrow">Saltwind Expeditions</p>
+    <p class="l-title">Dune <em>Skiff</em></p>
+    <div class="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="loadBar"></i></div>
+    <span id="loadLabel" class="l-label" aria-live="polite">Assembling the skiff</span>
+  </div>
+  <div class="fail" role="alert"><svg class="i" viewBox="0 0 24 24"><use href="#i-side"/></svg><h2>The skiff needs 3D</h2><p id="failMsg">This model is drawn with WebGL, which this browser has turned off or does not support. Try a recent Chrome, Safari, Firefox or Edge with hardware acceleration on.</p>
+    <div class="fail-btns"><button type="button" class="btn" id="failLite">Try Light mode</button><button type="button" class="btn" id="failCopy">Copy error report</button></div><textarea id="failReport" readonly hidden aria-label="Error report"></textarea></div>
+</div>
+<p class="skip" aria-hidden="true">Click or press any key to skip</p>
+
+<div class="hud" id="hud">
+  <header class="title" id="title">
+    <p class="eyebrow">Saltwind Expeditions<span>/</span>The Fleet</p>
+    <h1>Dune <em>Skiff</em></h1>
+    <p class="stats" id="stats">Procedural 3D model</p>
+  </header>
+
+  <div class="tools" role="toolbar" aria-label="Scene tools">
+    <div class="tg panel" role="group" aria-label="Scene">
+      <div class="menu-wrap">
+        <button type="button" id="dusk" class="sky tip-down" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-controls="timeMenu" aria-label="Time of day" data-tip="Time of day" data-key="D">
+          <svg class="i i-sun"><use href="#i-sun"/></svg><svg class="i i-moon"><use href="#i-moon"/></svg>
+          <span id="skyLabel">Day</span>
+        </button>
+        <div class="menu panel time-menu" id="timeMenu" role="dialog" aria-label="Time of day" hidden>
+          <div class="time-row"><label for="hour">Time</label><output id="hourOut">12:30</output></div>
+          <input type="range" id="hour" min="5" max="22" step="0.25" value="12.5" aria-valuetext="12:30">
+          <div class="time-presets">
+            <button type="button" data-time="dawn">Dawn</button><button type="button" data-time="day">Day</button><button type="button" data-time="golden">Golden</button><button type="button" data-time="dusk">Dusk</button><button type="button" data-time="blue">Blue hour</button><button type="button" data-time="night">Night</button>
+          </div>
+          <button type="button" class="btn time-now" id="timeNow" aria-pressed="false">Follow my clock</button>
+        </div>
+      </div>
+      <button type="button" id="storm" class="ico tip-down" aria-pressed="false" aria-label="Sandstorm" data-tip="Sandstorm" data-key="W"><svg class="i"><use href="#i-wind"/></svg><span class="lbl">Sandstorm</span></button>
+      <div class="menu-wrap">
+        <button type="button" id="livery" class="ico tip-down" aria-haspopup="true" aria-expanded="false" aria-controls="liveryMenu" aria-label="Paint shop" data-tip="Paint shop" data-key="L"><svg class="i"><use href="#i-palette"/></svg></button>
+        <div class="menu panel paint" id="liveryMenu" role="dialog" aria-label="Paint shop" hidden>
+          <div class="pt-head"><span class="pt-cap">Paint shop</span><span class="pt-name" id="ptName">Saltwind</span></div>
+          <div class="pt-presets" id="ptPresets" role="radiogroup" aria-label="Schemes"></div>
+          <div class="pt-cols">
+            <label class="pt-col"><input type="color" id="ptA" value="#d6c7a4"><span><b>Body</b><output id="ptAOut">#D6C7A4</output></span></label>
+            <label class="pt-col"><input type="color" id="ptB" value="#d44a3a"><span><b>Accent</b><output id="ptBOut">#D44A3A</output></span></label>
+            <button type="button" class="ico" id="ptSwap" aria-label="Swap body and accent colours" data-tip="Swap"><svg class="i"><use href="#i-swap"/></svg></button>
+          </div>
+          <span class="pt-cap pt-cap-pattern">Pattern</span>
+          <div class="pt-seg" id="ptPattern" role="group" aria-label="Pattern"></div>
+          <span class="pt-cap">Finish</span>
+          <div class="pt-seg pt-fin" id="ptFinish" role="group" aria-label="Finish"></div>
+          <span class="pt-cap pt-ident">Hull number and name</span>
+          <div class="pt-row pt-ident"><input id="ptNum" class="pt-in pt-num" maxlength="6" spellcheck="false" autocomplete="off" aria-label="Hull number" placeholder="SK-07"><input id="ptNm" class="pt-in" maxlength="22" spellcheck="false" autocomplete="off" aria-label="Name on the hull" placeholder="SALTWIND EXPEDITIONS"></div>
+          <span class="pt-cap">Saved paint jobs</span>
+          <div class="pt-saved" id="ptSaved"><span class="pt-none">None yet: press Save.</span></div>
+          <div class="pt-row"><button type="button" class="btn pt-b" id="ptSave">Save</button><button type="button" class="btn pt-b" id="ptRand">Randomise</button><button type="button" class="btn pt-b" id="ptCopy">Share code</button></div>
+          <div class="pt-row"><input id="ptCode" class="pt-in" spellcheck="false" autocomplete="off" aria-label="Share code" placeholder="Paste a share code"><button type="button" class="btn pt-b" id="ptApply">Apply</button></div>
+          <button type="button" class="btn pt-reset" id="ptReset">Factory paint</button>
+        </div>
+      </div>
+      <button type="button" id="shipBtn" class="shipsw tip-down" aria-pressed="false" aria-label="Switch ship: Saltwind skiff or 05" data-tip="Switch ship" data-key="N"><span class="s0">Skiff</span><span class="s5">05</span></button>
+    </div>
+    <div class="tg panel" role="group" aria-label="View">
+      <button type="button" id="orbit" class="ico tip-down" aria-pressed="true" aria-label="Auto orbit" data-tip="Auto orbit" data-key="O"><svg class="i"><use href="#i-orbit"/></svg></button>
+      <button type="button" id="reset" class="ico tip-down" aria-label="Reset view" data-tip="Reset view" data-key="R"><svg class="i"><use href="#i-reset"/></svg><span class="lbl">Reset view</span></button>
+      <div class="menu-wrap">
+        <button type="button" id="render" class="ico tip-down" aria-haspopup="true" aria-expanded="false" aria-controls="renderMenu" aria-label="Render mode" data-tip="Render mode" data-key="V"><svg class="i"><use href="#i-cube"/></svg></button>
+        <div class="menu panel" id="renderMenu" role="menu" aria-label="Render mode" hidden>
+          <button type="button" role="menuitemradio" aria-checked="true" data-render="final"><i></i>Final<small>Materials and effects</small></button>
+          <button type="button" role="menuitemradio" aria-checked="false" data-render="clay"><i></i>Clay<small>Form only</small></button>
+          <button type="button" role="menuitemradio" aria-checked="false" data-render="wire"><i></i>Wireframe<small>Every triangle</small></button>
+          <button type="button" role="menuitemradio" aria-checked="false" data-render="normals"><i></i>Normals<small>Surface direction</small></button>
+          <button type="button" role="menuitemcheckbox" aria-checked="false" id="compareBtn" class="sq"><i></i>Compare<small>Drag a split, final vs clay</small></button>
+            <button type="button" role="menuitemcheckbox" aria-checked="true" id="flareBtn" class="sq"><i></i>Lens flare<small>When the sun is in shot</small></button>
+        </div>
+      </div>
+    </div>
+    <div class="tg panel" role="group" aria-label="Show">
+      <button type="button" id="tourBtn" class="ico tip-down" aria-label="Guided tour" data-tip="Guided tour" data-key="G"><svg class="i"><use href="#i-play"/></svg></button>
+      <button type="button" id="flyby" class="ico tip-down" aria-pressed="false" aria-label="Cinematic flyby" data-tip="Cinematic flyby" data-key="C"><svg class="i"><use href="#i-film"/></svg></button>
+      <button type="button" id="snap" class="ico tip-down" aria-label="Photo mode" data-tip="Photo mode" data-key="P"><svg class="i"><use href="#i-camera"/></svg></button>
+    </div>
+    <div class="tg panel">
+      <div class="menu-wrap">
+        <button type="button" id="more" class="ico tip-down" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu" aria-label="More" data-tip="More"><svg class="i"><use href="#i-more"/></svg></button>
+        <div class="menu panel more-menu" id="moreMenu" role="menu" aria-label="More" hidden>
+          <div class="more-slot" id="moreSlot"></div>
+          <button type="button" id="tuneBtn" class="ico tip-down" aria-label="Tune the look" data-tip="Tune the look"><svg class="i"><use href="#i-tune"/></svg><span class="lbl">Tune the look</span></button>
+          <button type="button" id="sound" class="ico tip-down" aria-pressed="false" aria-label="Sound" data-tip="Sound" data-key="M"><svg class="i i-mute"><use href="#i-mute"/></svg><svg class="i i-sound"><use href="#i-sound"/></svg><span class="lbl">Sound</span></button>
+          <label class="vol" for="vol"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></label>
+          <button type="button" id="full" class="ico tip-down" aria-label="Fullscreen" aria-pressed="false" data-tip="Fullscreen"><svg class="i"><use href="#i-full"/></svg><span class="lbl">Fullscreen</span></button>
+          <button type="button" id="setBtn" class="ico tip-down" aria-label="Settings" data-tip="Settings"><svg class="i"><use href="#i-gear"/></svg><span class="lbl">Settings</span></button>
+          <button type="button" id="clipBtn" class="ico tip-down" aria-label="Record an 8-second clip" data-tip="Record a clip"><svg class="i"><use href="#i-film"/></svg><span class="lbl">Record a clip</span></button>
+          <button type="button" id="glbBtn" class="ico tip-down" aria-label="Export the ship as a 3D model" data-tip="Export model"><svg class="i"><use href="#i-cube"/></svg><span class="lbl">Export model (.glb)</span></button>
+          <button type="button" id="logBtn" class="ico tip-down" aria-label="Logbook" data-tip="Logbook"><svg class="i"><use href="#i-layers"/></svg><span class="lbl">Logbook</span></button>
+          <button type="button" id="newBtn" class="ico tip-down" aria-label="What's new" data-tip="What's new"><svg class="i"><use href="#i-info"/></svg><span class="lbl">What's new</span></button>
+          <button type="button" id="help" class="ico tip-down" aria-label="Keyboard shortcuts" data-tip="Shortcuts" data-key="?"><svg class="i"><use href="#i-keys"/></svg><span class="lbl">Shortcuts</span></button>
+          <button type="button" id="info" class="ico tip-down" aria-label="How it's made" data-tip="How it's made" data-key="I"><svg class="i"><use href="#i-info"/></svg><span class="lbl">How it&#39;s made</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <button type="button" id="walkBtn" class="walk panel" hidden data-key="Z"><svg class="i"><use href="#i-seat"/></svg><span id="walkLbl">Walk to the hold</span></button>
+  <button type="button" id="uiToggle" class="ico panel tip-down tip-left" aria-pressed="false" aria-label="Hide interface" data-tip="Hide interface" data-key="U"><svg class="i i-eye"><use href="#i-eye"/></svg><svg class="i i-eyeoff"><use href="#i-eyeoff"/></svg></button>
+
+  <section class="weapons panel" id="weapons" aria-label="Weapons">
+    <div class="wp-head"><span>Weapons</span><span id="wState" aria-live="polite">Safe</span></div>
+    <button type="button" id="wArm" aria-pressed="false" aria-label="Arm weapons" data-tip="Arm weapons" data-key="K"><svg class="i"><use href="#i-target"/></svg><span>Arm<span class="w-x"> weapons</span></span></button>
+    <button type="button" id="wFire" aria-pressed="false" aria-disabled="true" aria-label="Fire cannons, hold" data-tip="Hold to fire" data-key="Space"><svg class="i"><use href="#i-bolt"/></svg><span>Fire</span></button>
+    <button type="button" id="wMis" aria-disabled="true" aria-label="Launch missile" data-tip="Launch missile" data-key="B"><svg class="i"><use href="#i-missile"/></svg><span>Missile</span></button>
+    <button type="button" id="wCam" aria-pressed="true" aria-label="Weapons camera: swing behind the ship when armed" data-tip="Weapons camera" data-key="J"><svg class="i"><use href="#i-camera"/></svg><span>Chase cam</span></button>
+    <div class="wp-n"><span>Missiles</span><b><span id="wCount">12</span> / <span id="wTotal">12</span></b></div>
+    <div class="wp-n"><span>Targets hit</span><b id="wKills">0</b></div>
+    <button type="button" class="btn wp-chal" id="wChal">60-second challenge</button>
+    <button type="button" class="btn wp-load" id="wLoad" aria-haspopup="true" aria-expanded="false" aria-controls="loadMenu" data-tip="Stores on the pylons"><svg class="i"><use href="#i-missile"/></svg><span>Stores <b id="wLoadName">Strike</b></span></button>
+    <div class="wp-n"><span>Best</span><b id="wBest">0</b></div>
+  </section>
+
+  <div class="load-menu panel" id="loadMenu" role="menu" aria-label="Stores" hidden>
+    <div class="lm-head">Stores <span>change on the ground, weapons safe</span></div>
+    <button type="button" role="menuitemradio" data-load="strike"><b>Strike</b><span>12 missiles and two rocket pods</span></button>
+    <button type="button" role="menuitemradio" data-load="patrol"><b>Patrol</b><span>Lances and flank missiles (6), rocket pods</span></button>
+    <button type="button" role="menuitemradio" data-load="ferry"><b>Ferry</b><span>Two drop tanks, flank missiles (4)</span></button>
+    <button type="button" role="menuitemradio" data-load="clean"><b>Clean</b><span>Empty pylons</span></button>
+  </div>
+
+  <div class="callouts" id="callouts" aria-hidden="true"><svg id="calloutLines"></svg></div>
+
+  <section class="telemetry panel" id="telemetry" aria-label="Flight telemetry">
+    <div class="tm-head"><span>Telemetry</span><span class="tm-mode" id="tmMode">Hover</span></div>
+    <dl>
+      <div class="tm-row"><dt>Altitude</dt><dd><b id="tmAlt">0.0</b><small>m</small></dd><i><s id="tmAltBar"></s></i></div>
+      <div class="tm-row"><dt>Speed</dt><dd><b id="tmSpd">0</b><small>km/h</small></dd><i><s id="tmSpdBar"></s></i></div>
+      <div class="tm-row thr"><dt>Thrust</dt><dd><b id="tmThr">0</b><small>%</small></dd><i><s id="tmThrBar"></s></i></div>
+      <div class="tm-row"><dt>Wings</dt><dd><b id="tmWing">0</b><small>deg</small></dd><i><s id="tmWingBar"></s></i></div>
+    </dl>
+  </section>
+
+  <nav class="dock panel" aria-label="Controls">
+    <div class="grp">
+      <span class="cap" id="capView">View</span>
+      <div class="seg seg-view" role="group" aria-labelledby="capView"><span class="ind" aria-hidden="true"></span>
+        <button type="button" data-view="hero" aria-pressed="true" aria-label="Hero view" data-tip="Hero" data-key="H"><svg class="i"><use href="#i-hero"/></svg><span>Hero</span></button>
+        <button type="button" data-view="side" aria-pressed="false" aria-label="Side view" data-tip="Side" data-key="S"><svg class="i"><use href="#i-side"/></svg><span>Side</span></button>
+        <button type="button" data-view="top" aria-pressed="false" aria-label="Top view" data-tip="Top" data-key="T"><svg class="i"><use href="#i-top"/></svg><span>Top</span></button>
+        <button type="button" data-view="front" aria-pressed="false" aria-label="Front view" data-tip="Front" data-key="F"><svg class="i"><use href="#i-front"/></svg><span>Front</span></button>
+        <button type="button" data-view="engines" aria-pressed="false" aria-label="Engines view" data-tip="Engines" data-key="E"><svg class="i"><use href="#i-engines"/></svg><span>Engines</span></button>
+        <button type="button" data-view="base" aria-pressed="false" aria-label="Base view" data-tip="Base" data-key="Y"><svg class="i"><use href="#i-base"/></svg><span>Base</span></button>
+        <button type="button" data-view="drone" aria-pressed="false" aria-label="Drone view" data-tip="Drone, follows on a spring" data-key="A"><svg class="i"><use href="#i-orbit"/></svg><span>Drone</span></button>
+        <button type="button" data-view="cockpit" aria-pressed="false" aria-label="Cockpit view" data-tip="Cockpit, drag to look" data-key="Q"><svg class="i"><use href="#i-seat"/></svg><span>Cockpit</span></button>
+      </div>
+    </div>
+    <span class="vsep"></span><span class="brk b1"></span>
+    <div class="grp">
+      <span class="cap" id="capMode">Flight</span>
+      <div class="seg seg-mode" role="group" aria-labelledby="capMode"><span class="ind" aria-hidden="true"></span>
+        <button type="button" data-mode="landed" aria-pressed="false" data-tip="Landed" data-key="1"><svg class="i"><use href="#i-landed"/></svg><span>Landed</span></button>
+        <button type="button" data-mode="hover" aria-pressed="true" data-tip="Hover" data-key="2"><svg class="i"><use href="#i-hover"/></svg><span>Hover</span></button>
+        <button type="button" data-mode="cruise" aria-pressed="false" data-tip="Cruise" data-key="3"><svg class="i"><use href="#i-cruise"/></svg><span>Cruise</span></button>
+        <button type="button" data-mode="hangar" aria-pressed="false" data-tip="Park in the hangar" data-key="4"><svg class="i"><use href="#i-base"/></svg><span>Hangar</span></button>
+      </div>
+    </div>
+    <span class="vsep v2"></span><span class="brk b2"></span>
+    <div class="grp armor">
+      <label class="cap" for="armor">Armor</label>
+      <div class="slider" data-tip="Lift the armor to see the parts" data-key="X">
+        <svg class="i i-layers"><use href="#i-layers"/></svg>
+        <input type="range" id="armor" min="0" max="100" step="1" value="0" aria-valuetext="0 percent lifted">
+        <output id="armorOut" for="armor">0%</output>
+      </div>
+    </div>
+    <div class="grp armor">
+      <label class="cap" for="wear">Wear</label>
+      <div class="slider" data-tip="Paint wear, from fresh to derelict">
+        <svg class="i i-layers"><use href="#i-wear"/></svg>
+        <input type="range" id="wear" min="0" max="100" step="1" value="55" aria-valuetext="55 percent worn">
+        <output id="wearOut" for="wear">55%</output>
+      </div>
+    </div>
+  </nav>
+
+  <div class="hint panel" id="hint" hidden>
+    <span><svg class="i"><use href="#i-orbit"/></svg>Drag to look around</span>
+    <span><svg class="i"><use href="#i-zoom"/></svg><span><span class="mouse">Scroll</span><span class="touch">Pinch</span> to zoom</span></span>
+    <span><svg class="i"><use href="#i-info"/></svg><span><span class="mouse">Click</span><span class="touch">Tap</span> a part to inspect it</span></span>
+    <button type="button" class="ico x" id="hintClose" aria-label="Dismiss"><svg class="i"><use href="#i-close"/></svg></button>
+  </div>
+</div>
+
+<script>
+  /* Interface extras that need nothing from the 3D scene: the More menu, moving two tools into it on
+     small screens, one open menu at a time, and the first-visit hint. */
+  (function () {
+    var $ = function (q) { return document.querySelector(q); };
+    var more = $('#more'), menu = $('#moreMenu'), slot = $('#moreSlot');
+    if (!more || !menu || !slot) return;
+    function openMore(on) {
+      menu.hidden = !on; more.setAttribute('aria-expanded', on ? 'true' : 'false');
+      if (on) { var f = menu.querySelector('button'); if (f) f.focus(); }
+    }
+    more.addEventListener('click', function (e) { e.stopPropagation(); openMore(menu.hidden); });
+    /* capture: hand focus back to the More button and close before the item's own handler runs,
+       so a sheet opened from here returns focus to something visible */
+    menu.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('button')) { more.focus(); openMore(false); } }, true);
+    menu.addEventListener('keydown', function (e) {
+      var items = Array.prototype.slice.call(menu.querySelectorAll('button')), i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+      if (e.key === 'Escape') { e.stopPropagation(); openMore(false); more.focus(); }
+    });
+    document.addEventListener('pointerdown', function (e) {
+      var here = e.target.closest ? e.target.closest('.menu-wrap') : null;
+      if (!here) { if (!menu.hidden) openMore(false); return; }
+      /* pressing inside one menu closes any other that is still open */
+      Array.prototype.forEach.call(document.querySelectorAll('.menu-wrap'), function (w) {
+        if (w === here) return;
+        var b = w.firstElementChild;
+        if (b && b.getAttribute('aria-expanded') === 'true') b.click();
+      });
+    });
+
+    /* sandstorm and reset view sit in the bar when there is room, and in the More menu when there is not */
+    var storm = $('#storm'), reset = $('#reset'), orbit = $('#orbit');
+    var stormHome = storm && storm.previousElementSibling, mq = window.matchMedia('(max-width: 980px)');
+    function place() {
+      if (!storm || !reset || !orbit || !stormHome) return;
+      if (mq.matches) { slot.appendChild(storm); slot.appendChild(reset); }
+      else { stormHome.parentNode.insertBefore(storm, stormHome.nextSibling); orbit.parentNode.insertBefore(reset, orbit.nextSibling); }
+    }
+    place();
+    if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+
+    /* first visit: say how to move, once the intro has finished */
+    var hint = $('#hint'), stage = $('#stage'), seen = false;
+    try { seen = localStorage.getItem('sw-hint') === '1'; } catch (e) { /* storage blocked */ }
+    if (!hint || !stage || seen) return;
+    var timer = 0, shown = false;
+    function hide() {
+      if (!shown) return; shown = false;
+      clearTimeout(timer); hint.classList.remove('on');
+      setTimeout(function () { hint.hidden = true; }, 450);
+      stage.removeEventListener('pointerup', touched); stage.removeEventListener('wheel', touched);
+    }
+    function touched() { clearTimeout(timer); timer = setTimeout(hide, 1800); }
+    function show() {
+      shown = true; hint.hidden = false;
+      requestAnimationFrame(function () { requestAnimationFrame(function () { hint.classList.add('on'); }); });
+      try { localStorage.setItem('sw-hint', '1'); } catch (e) { /* storage blocked */ }
+      stage.addEventListener('pointerup', touched); stage.addEventListener('wheel', touched, { passive: true });
+      timer = setTimeout(hide, 16000);
+    }
+    $('#hintClose').addEventListener('click', hide);
+    var poll = setInterval(function () {
+      var c = ' ' + document.body.className + ' ';
+      if (c.indexOf(' failed ') >= 0) { clearInterval(poll); return; }
+      if (c.indexOf(' ready ') < 0 || /\s(loading|intro|touring|flyby|photo-on|ui-hidden|exploded)\s/.test(c)) return;
+      clearInterval(poll); setTimeout(show, 900);
+    }, 500);
+  })();
+</script>
+
+<div class="sr-only" id="srState" aria-live="polite"></div>
+<div class="overlay" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="sheet set-sheet">
+    <button type="button" class="ico x" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <h2 id="setTitle">Settings</h2>
+    <div class="set-row"><span>Quality</span><div class="seg-s" role="group" aria-label="Quality"><button type="button" data-quality="auto" aria-pressed="true">Auto</button><button type="button" data-quality="full" aria-pressed="false">Full</button><button type="button" data-quality="light" aria-pressed="false">Light</button></div></div>
+    <div class="set-row"><span>Speed in</span><div class="seg-s" role="group" aria-label="Speed units"><button type="button" data-units="kmh">km/h</button><button type="button" data-units="mph">mph</button><button type="button" data-units="kt">knots</button></div></div>
+    <div class="set-row"><label for="vol2">Volume</label><input type="range" id="vol2" min="0" max="1" step="0.05" value="0.8"></div>
+    <div class="set-row"><span>Music <small>(with sound on)</small></span><button type="button" class="tog" id="setMusic" aria-pressed="false">Off</button></div>
+    <div class="set-row"><span>Steady camera</span><button type="button" class="tog" id="setCalm" aria-pressed="false">Off</button></div>
+    <div class="set-row"><span>High contrast</span><button type="button" class="tog" id="setHC" aria-pressed="false">Off</button></div>
+    <div class="set-row"><span>Reduce motion <small>(reloads)</small></span><button type="button" class="tog" id="setReduce" aria-pressed="false">Off</button></div>
+    <div class="set-row"><span>Tips</span><button type="button" class="btn" id="setTips">Show tips again</button></div>
+    <div class="set-row"><span>Keys</span><button type="button" class="btn" id="setKeys">Shortcuts and keys</button></div>
+  </div>
+</div>
+<div class="overlay" id="logbook" hidden role="dialog" aria-modal="true" aria-labelledby="logTitle">
+  <div class="sheet log-sheet">
+    <button type="button" class="ico x" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <h2 id="logTitle">Saltwind Expeditions: logbook</h2>
+    <div class="log-grid">
+      <svg class="route" viewBox="0 0 320 220" role="img" aria-label="Route map: home base, relay station, well camp, the oasis, the ruins, the salt pan, the lighthouse and the Saltwind flats, with mesas on the skyline">
+        <defs><pattern id="dune" width="16" height="10" patternUnits="userSpaceOnUse"><path d="M0 8c4-5 8-5 16 0" fill="none" stroke="rgba(243,233,210,0.18)" stroke-width="1"/></pattern></defs>
+        <rect x="0" y="0" width="320" height="220" rx="10" fill="#203b5e"/><rect x="0" y="0" width="320" height="220" rx="10" fill="url(#dune)"/>
+        <ellipse cx="262" cy="56" rx="44" ry="24" fill="rgba(243,233,210,0.22)"/><text x="262" y="60" text-anchor="middle" class="rt-s">SALTWIND FLATS</text>
+        <path d="M46 170 C 90 150, 110 112, 150 118 S 220 150, 236 96 S 250 64, 262 56" fill="none" stroke="#e5604c" stroke-width="2.5" stroke-dasharray="6 5"/>
+        <path d="M46 170 C 40 140, 50 92, 70 60" fill="none" stroke="rgba(243,233,210,0.6)" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <g class="rt-p"><circle cx="46" cy="170" r="6"/><text x="58" y="186">HOME BASE</text></g>
+        <g class="rt-p"><circle cx="150" cy="118" r="5"/><text x="126" y="140">RELAY STATION</text></g>
+        <g class="rt-p"><circle cx="236" cy="96" r="5"/><text x="168" y="88">WELL CAMP · MARKET</text></g>
+        <g class="rt-p"><circle cx="70" cy="60" r="4"/><text x="80" y="56">LIGHTHOUSE</text></g>
+        <path d="M150 118 C 140 150, 128 176, 120 196 M236 96 C 270 112, 290 140, 292 170" fill="none" stroke="rgba(229,96,76,0.7)" stroke-width="2" stroke-dasharray="4 5"/>
+        <g class="rt-p"><circle cx="120" cy="196" r="4"/><text x="132" y="200">OASIS</text></g>
+        <g class="rt-p"><circle cx="292" cy="170" r="4"/><text x="300" y="190" text-anchor="end">RUINS</text></g>
+        <g class="rt-p"><circle cx="196" cy="160" r="4"/><text x="206" y="164">SALT PAN</text></g>
+        <path d="M14 30 l10 -12 h16 l8 12 Z M282 214 l9 -11 h14 l7 11 Z" fill="rgba(243,233,210,0.18)"/>
+      </svg>
+      <div>
+        <h3>Crew</h3>
+        <ul class="crew">
+          <li><b>Captain Idris Okafor</b>, skiff SK-07, left seat. Twelve seasons on the salt run.</li>
+          <li><b>Navigator Mara Lindqvist</b>, SK-07, right seat. Keeps the logbook and the pennants.</li>
+          <li><b>Wingman Teo Hassan</b>, skiff SK-12. Flies the dark one; never lands first.</li>
+          <li><b>Pilot Ana Reyes</b>, Hauler 05. Lifts well-pumps, water tanks and, once, a whole market stall.</li>
+          <li><b>Chief Bram Duarte</b>, hangar. Has a spanner for every bolt on both ships.</li>
+        </ul>
+      </div>
+    </div>
+    <h3>Recent entries</h3>
+    <ol class="log-entries">
+      <li><b>Day 214.</b> Dust devil crossed the apron at noon; lost two pennants and a hat. SK-07 fine.</li>
+      <li><b>Day 216.</b> Hauler 05 back in service after the fan rebuild. Ana says she can hear the difference. Nobody else can.</li>
+      <li><b>Day 219.</b> Storm on the horizon all evening, never reached us. Lighthouse beam visible from the relay.</li>
+      <li><b>Day 221.</b> Market night at the well camp. Traded two crates of filters for dates and a new kettle.</li>
+      <li><b>Day 223.</b> Target practice: 9 drones in a minute. Teo claims 10. The camera says 9.</li>
+      <li><b>Day 226.</b> Loop extended past the palm oasis, the old colonnade and the salt pan. Mesas clear on the skyline at dusk.</li>
+    </ol>
+  </div>
+</div>
+<div class="overlay" id="clipSheet" hidden role="dialog" aria-modal="true" aria-labelledby="clipTitle">
+  <div class="sheet clip-sheet set-sheet">
+    <button type="button" class="ico x" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <h2 id="clipTitle">Your clip</h2>
+    <video id="clipVideo" controls loop playsinline muted></video>
+    <p class="set-note" id="clipNote">Right-click the video and choose Save video as.</p>
+    <div class="row-btns"><button type="button" class="btn primary" id="clipSave" hidden>Save clip</button><button type="button" class="btn" id="clipAgain">Record again</button></div>
+  </div>
+</div>
+<div class="overlay" id="glbSheet" hidden role="dialog" aria-modal="true" aria-labelledby="glbTitle">
+  <div class="sheet exp-sheet set-sheet">
+    <button type="button" class="ico x" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <h2 id="glbTitle">Export the model</h2>
+    <p id="glbText">Building the file…</p>
+    <div class="row-btns"><button type="button" class="btn primary" id="glbSave" hidden>Save model</button></div>
+    <p class="set-note">The model comes as a .zip holding a .glb. Geometry, colours and the cockpit come across; the procedural wear, markings and effects are drawn by this page and do not.</p>
+  </div>
+</div>
+<div class="overlay" id="whatsnew" hidden role="dialog" aria-modal="true" aria-labelledby="newTitle">
+  <div class="sheet set-sheet">
+    <button type="button" class="ico x" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <h2 id="newTitle">What's new</h2>
+    <ul class="new-list">
+      <li><b>Traffic on the horizon:</b> every minute or so, something crosses the far sky: a formation of two or three jets high up, trailing contrails that fade behind them, or a pair of slow four-engined cargo planes low over the far dunes. They're hazed by the distance, and at night only their red, green and flashing white navigation lights show. They stay away in a sandstorm.</li>
+      <li><b>Skiff, belly hatch:</b> once the skiff settles on the sand, a charcoal hatch just behind the nose leg swings down, a two-stage ladder slides out to the ground, and the crew come out: one climbing, one waiting at the foot. It all folds away again before take-off.</li>
+      <li><b>Skiff, Talon landing gear:</b> each foot is now a faceted charcoal knuckle with three angled toes, two forward and one back, red-tipped with rubber soles. The nose leg has a faceted charcoal sleeve and folds away in a hover as well as in cruise.</li>
+      <li><b>Skiff, Armoured Housing engines:</b> the seven main engines now sit inside a stepped, eight-sided charcoal housing with a red lip and a dark back plate. Every nozzle has an angled charcoal collar with a red ring, and all the engine casings are faceted.</li>
+      <li><b>Skiff, Tactical Expedition refit:</b> Ship 05's angled panels on the skiff. Every armour plate is a chamfered slab with a crease down its length; the lower hull and side beams are charcoal under the cream; layered charcoal-and-red shards sit on the nose shoulders; the bubble canopy is now ten-sided faceted glass in a gunmetal frame on a faceted collar with a hazard edge; the wings have angled panel joints and chamfered rims; the livery adds a spec line, body lines, panel codes and red chevrons; and two Night Rangers fly it.</li>
+      <li><b>Ship 05:</b> a second ship, a heavy-lift hauler with ducted fans. Switch with Skiff | 05 at the top, or press N. It has its own paint schemes and an exploded view on the Armor slider.</li>
+      <li><b>Walk to the hold:</b> land, press Q, then Z, to walk from the jump seat down the corridor into the cargo hold.</li>
+      <li><b>Fly it yourself:</b> in cruise, the arrow keys steer and climb, and Shift boosts. Press A for a drone camera that follows on a spring.</li>
+      <li><b>Weather:</b> dust devils in the afternoon, heat shimmer at noon, a thunderstorm on the horizon at dusk, birds at dawn and dusk, and a lighthouse.</li>
+      <li><b>Wear:</b> soot round the guns after firing, sand-blast after a storm, dew and grime on the canopy glass.</li>
+      <li><b>Paint shop:</b> your own hull number and name, saved paint jobs, Randomise, and share codes.</li>
+      <li><b>Ship 05, finishing pass:</b> a small Armoured Sled skid under the nose to match the rear ones; its own cockpit with a bucket seat, a split yoke, a dashboard of live screens and side consoles; cockpit screens that update; a pilot who looks around and into turns; spotlight beams at dusk and a flashing mast light; info cards and tour labels describing the current design; and fewer draw calls.</li>
+      <li><b>Ship 05, Contra-Rotor fans:</b> broad, swept paddle blades in two rows that spin opposite ways, light grey in front and darker behind, round a big silver spinner with a cyan ring. The landing gear now also folds away in a hover.</li>
+      <li><b>Ship 05, Heavy Ranger pilot:</b> a detailed pilot in the seat: charcoal flight suit, drab chest rig with pouches, radio and shoulder armour, a thigh holster, gloves and boots, and a yellow helmet with a cyan-edged visor, night-vision tubes and an oxygen mask.</li>
+      <li><b>Ship 05, Avionics Rack cockpit:</b> the wall behind the seat filled with racked units: small live screens, cyan, green and amber status lights, toggles, a breaker panel, cable bundles and a cyan floor strip.</li>
+      <li><b>Ship 05, Full Explorer kit:</b> detailed low-poly accessories in a tactical charcoal-and-drab finish: a bull bar with a winch and pod lamps, grab rails, step rungs, cable runs, canvas packs, roof spotlights, a fuel bottle, a satellite dome, a mast with a mirror, cargo cases and solar panels on the fans.</li>
+      <li><b>Ship 05, Armoured Sled skids:</b> the rear wheels replaced by skids: shock and spring struts in a faceted spat wearing the hull's charcoal sweep, on a bevelled ski with charcoal side armour; they fold into the floor in a hover.</li>
+      <li><b>Ship 05, Serrated Fins:</b> diamond-section tail fins rising to a centre ridge, charcoal caps and leading edges, dark sawtooth teeth down the fins' back edges and along the planks, chamfered end covers.</li>
+      <li><b>Ship 05, Faceted Armour fuselage:</b> the cabin body rebuilt from angled panels that meet the Chamfer Nose cleanly: charcoal shoulders, a fold along each side, and the body behind the fans broken into triangles.</li>
+      <li><b>Ship 05, Stepped Wedge tail end:</b> the burner housing rebuilt from angled panels: a narrower upper deck over a wider lower body, a charcoal ledge along the step, and the skin broken into triangles.</li>
+      <li><b>Ship 05, Blade Shards:</b> layered grey wedge plates beside the cockpit glass, thick at the back and swept forward, with a slatted vent, bolts, a red lamp and a yellow cheek.</li>
+      <li><b>Ship 05, Chamfer Nose:</b> the cockpit and nose rebuilt from angled flat panels to match the fans: flat sides, roof and bonnet with big edge chamfers, a three-pane windscreen and flat side windows in black frames.</li>
+      <li><b>Ship 05, Chamfer fans:</b> the fan casings rebuilt from angled flat panels, with a bevel round each end and a fine dark line on every crease.</li>
+      <li><b>Ship 05, Hard Surface body lines:</b> panel seams and rivet rows over the whole body, a louvred grey vent on the nose, grey inset panels and red markers on the fans, a dark shoulder chevron, a sawtooth ring round each fan duct and a raised bonnet panel.</li>
+      <li><b>Ship 05, Reversed Spec livery and new wheels:</b> a charcoal sweep along the floor with a cream data plate and station ruler, outlined italic 05s on the fans, ZK-SW05 with a barcode on the tail, NO STEP roof stripes and a lettered hatch ring; Signature Fender main wheels that fold flat into the floor under bay doors.</li>
+      <li><b>Ship 05, new shape:</b> a smooth sports-car nose, a One Line cabin (flat roof, floor rising in one straight line to the tail), Square-Oval fans level with the roof, Mixer Can burners with fins, cooling holes and a saw-tooth edge in a rounded wedge, and a twin-slab tail with angled tops and an 05 cover each side.</li>
+      <li><b>Reflections:</b> paint and glass now reflect the dune skyline and mesas, lit from the sun's side; parked in the hangar they reflect its lamps and the bright door instead of open sky.</li>
+      <li><b>New places:</b> the cruise loop now passes a palm oasis, sandstone ruins and a cracked salt pan, with mesas on the skyline.</li>
+      <li><b>Loadouts:</b> Stores in the weapons panel: Strike, Patrol, Ferry with drop tanks, or Clean. The crew swaps them on the ground with the weapons safe.</li>
+      <li><b>Your keys:</b> open Shortcuts (?) and click any key to change it. Taking a key another shortcut uses swaps the two.</li>
+      <li><b>Play:</b> a 60-second target challenge in the weapons panel; Follow my clock in the time menu; a cinematic flyby with chapters (C).</li>
+    </ul>
+    <button type="button" class="btn primary" data-close>Got it</button>
+  </div>
+</div>
+<div class="overlay" id="keys" hidden role="dialog" aria-modal="true" aria-labelledby="keysTitle">
+  <div class="sheet">
+    <button type="button" class="ico x" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <h2 id="keysTitle">Shortcuts</h2>
+    <div class="keys">
+      <div>Landed <kbd>1</kbd></div>
+      <div>Hover <kbd>2</kbd></div>
+      <div>Cruise <kbd>3</kbd></div>
+      <div>Park in the hangar <kbd>4</kbd></div>
+      <div>Hero view <kbd>H</kbd></div>
+      <div>Side view <kbd>S</kbd></div>
+      <div>Top view <kbd>T</kbd></div>
+      <div>Front view <kbd>F</kbd></div>
+      <div>Engines view <kbd>E</kbd></div>
+      <div>Base view <kbd>Y</kbd></div>
+      <div>Cockpit view <kbd>Q</kbd></div>
+      <div>Drone view <kbd>A</kbd></div>
+      <div>Steer and climb in cruise <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></div>
+      <div>Boost in cruise <kbd>Shift</kbd></div>
+      <div>Walk to the hold and back (skiff, landed) <kbd>Z</kbd></div>
+      <div>Next time of day <kbd>D</kbd></div>
+      <div>Sandstorm <kbd>W</kbd></div>
+      <div>Auto orbit <kbd>O</kbd></div>
+      <div>Reset view <kbd>R</kbd></div>
+      <div>Lift armor <kbd>X</kbd></div>
+      <div>Photo mode <kbd>P</kbd></div>
+      <div>Guided tour <kbd>G</kbd></div>
+      <div>Cinematic flyby <kbd>C</kbd></div>
+      <div>Weapons camera <kbd>J</kbd></div>
+      <div>Paint shop <kbd>L</kbd></div>
+      <div>Switch ship (skiff / 05) <kbd>N</kbd></div>
+      <div>Arm weapons <kbd>K</kbd></div>
+      <div>Fire cannons (hold) <kbd>Space</kbd></div>
+      <div>Launch missile <kbd>B</kbd></div>
+      <div>Stores (loadout) <kbd>;</kbd></div>
+      <div>Hide interface <kbd>U</kbd></div>
+      <div>Render mode <kbd>V</kbd></div>
+      <div>Sound <kbd>M</kbd></div>
+      <div>How it's made <kbd>I</kbd></div>
+      <div>Shortcuts <kbd>?</kbd></div>
+    </div>
+    <p>Drag to orbit, shift-drag or right-drag to pan, scroll or pinch to zoom. In the cockpit, drag to look around and scroll to zoom. Click any part of the ship to inspect it.</p>
+  </div>
+</div>
+
+<div class="overlay" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+  <div class="sheet about">
+    <button type="button" class="ico x" data-close aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+    <p class="eyebrow">Saltwind Expeditions<span>/</span>Case study</p>
+    <h2 id="aboutTitle">How it's made</h2>
+    <p class="lede">Everything on screen is generated in code when the page loads. There are no 3D model files and no image textures: the skiff is assembled from <b data-stat="parts">0</b> procedural parts.</p>
+    <div class="stat-row">
+      <div><b data-stat="parts">0</b><span>Parts</span></div>
+      <div><b data-stat="tris">0</b><span>Triangles</span></div>
+      <div><b data-stat="particles">0</b><span>Particles</span></div>
+      <div><b data-stat="programs">0</b><span>Shaders</span></div>
+      <div><b>0</b><span>Image files</span></div>
+    </div>
+    <div class="cols">
+      <section><h3>Modelling</h3><p>The hull is a lofted superellipse. Each armor plate is a patch lifted off that surface with its own skirt, so plates can separate along their normals. Wings, engines, gear and fittings are lathes, tubes and boxes, merged into a few meshes per material.</p></section>
+      <section><h3>Materials</h3><p>One patch on three.js's physically based shader adds the wear: filtered noise for chipped paint and rust, cellular-noise cracks, dust on upward faces, grime that runs down, and a clear coat that survives only on intact paint. The paint shop's patterns are drawn in metres onto the same sheet as the hull markings, so the wear chips them too; the finishes change the paint's roughness, metal content and clear coat, and pearl shifts its hue with the viewing angle.</p></section>
+      <section><h3>World</h3><p>The dunes are one repeating height field, lit per pixel from the same function so crests stay sharp. Sky, two cloud layers, stars, the Milky Way and height fog share one palette per hour, blended across six keyed moments from dawn through blue hour to night. A glow stays on the horizon after sunset, low clouds drift their shadows over the dunes, and the moon shows its real phase. A sandstorm thickens the fog and the drifting sand and rocks the ship.</p></section>
+      <section><h3>Rendering</h3><p>The scene is drawn in HDR with multisampling, then ambient occlusion, light shafts, depth of field, heat haze, motion blur on the ground rushing past, bloom, lens flare, ACES filmic tone mapping, a grade that changes with the hour (cool shadows and warm highlights at golden hour, blue tints at night), sharpening and grain. Drifting sand, thruster wash and touchdown dust are GPU particles; the vapour off the wingtips is a ribbon rebuilt every frame.</p></section>
+    </div>
+    <div class="quality">
+      <span class="cap" id="qCap">Quality</span>
+      <div class="seg seg-q" role="group" aria-labelledby="qCap"><span class="ind" aria-hidden="true"></span>
+        <button type="button" data-quality="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-quality="full" aria-pressed="false">Full</button>
+        <button type="button" data-quality="light" aria-pressed="false">Light</button>
+      </div>
+      <span class="q-now" data-stat="tier" aria-live="polite"></span>
+    </div>
+    <p class="fine">three.js <span data-stat="rev">r187</span> and plain JavaScript, no build step. The ship is assembled in a background worker while the scene loads, and every shader is compiled before the first frame. On Auto, the costliest effects step down first when frames run long, then the resolution. The address keeps the current view, flight mode and sky, so a shared link opens on the same shot.</p>
+  </div>
+</div>
+
+<div class="overlay shot" id="shot" hidden role="dialog" aria-modal="true" aria-label="Snapshot">
+  <div class="sheet">
+    <figure><img id="shotImg" alt="Snapshot of the dune skiff"><figcaption>Right-click or long-press the image to save it.</figcaption></figure>
+    <div class="row-btns">
+      <button type="button" class="btn" id="shotCopy"><svg class="i"><use href="#i-copy"/></svg>Copy image</button>
+      <button type="button" class="btn" id="shotSave" hidden>Save image</button>
+      <button type="button" class="btn primary" data-close>Done</button>
+    </div>
+  </div>
+</div>
+<div class="lb" aria-hidden="true"><i></i><i></i></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- Stage 9: compare wipe, part card, guided tour, photo mode -->
+<div class="wipe" id="wipe" hidden><span class="wl">Clay</span><span class="wr">Final</span><button type="button" class="wh" id="wipeHandle" aria-label="Drag to compare"><i></i></button></div>
+<aside class="card panel" id="card" hidden aria-live="polite">
+  <button type="button" class="ico x" id="cardClose" aria-label="Close"><svg class="i"><use href="#i-close"/></svg></button>
+  <p class="card-k">Part</p><h2 id="cardTitle"></h2><p id="cardText"></p><p id="cardLore" class="card-lore"></p><dl id="cardSpecs"></dl>
+  <div class="row-btns"><button type="button" class="btn" id="cardApart">Pull it apart</button><button type="button" class="btn" id="cardBack">Back to overview</button></div>
+</aside>
+<div class="tour panel" id="tour" hidden role="region" aria-label="Guided tour">
+  <div class="tour-top"><span class="tour-n" id="tourN">1 / 8</span><div class="tour-bar"><i id="tourBar"></i></div></div>
+  <p id="tourText"></p>
+  <div class="row-btns"><button type="button" class="btn" id="tourPrev">Back</button><button type="button" class="btn" id="tourNext">Next</button><button type="button" class="btn primary" id="tourStop">End tour</button></div>
+</div>
+<div class="photo panel" id="photo" hidden role="region" aria-label="Photo mode">
+  <div class="ph-row">
+    <label class="ph-f"><span>Lens <b id="lensOut">50 mm</b></span><input type="range" id="lens" min="18" max="135" step="1" value="50"></label>
+    <label class="ph-f"><span>Exposure <b id="evOut">0.0</b></span><input type="range" id="ev" min="-1.5" max="1.5" step="0.1" value="0"></label>
+    <label class="ph-f"><span>Vignette <b id="vigOut">20</b></span><input type="range" id="phVig" min="0" max="100" step="1" value="20"></label>
+    <label class="ph-f"><span>Grain <b id="grainOut">20</b></span><input type="range" id="phGrain" min="0" max="100" step="1" value="20"></label>
+  </div>
+  <div class="ph-row">
+    <label class="ph-f"><span>Look</span><select id="phLook">
+      <option value="none">Clean</option><option value="warm">Warm</option><option value="vivid">Vivid</option><option value="teal">Teal and orange</option>
+      <option value="film">Faded film</option><option value="bleach">Bleach bypass</option><option value="mono">Mono</option><option value="noir">Noir</option></select></label>
+    <label class="ph-f"><span>Frame</span><select id="phFrame">
+      <option value="free">Free</option><option value="16:9">16:9</option><option value="3:2">3:2</option><option value="4:5">4:5</option>
+      <option value="1:1">Square</option><option value="9:16">9:16</option><option value="2.39:1">2.39:1 cinema</option></select></label>
+    <button type="button" class="btn" id="phGrid" aria-pressed="false">Grid</button>
+    <button type="button" class="btn" id="focusBtn" aria-pressed="false">Tap to focus</button>
+    <button type="button" class="btn" id="phWing" aria-pressed="false">Hide wingman</button>
+    <button type="button" class="btn" id="phTimer" aria-pressed="false">3 s timer</button>
+    <button type="button" class="btn primary" id="captureBtn"><svg class="i"><use href="#i-camera"/></svg>Capture</button>
+    <button type="button" class="btn" id="photoExit">Done</button>
+  </div>
+</div>
+<div class="pframe" id="pframe" hidden aria-hidden="true"><div class="pbox" id="pbox"></div></div>
+<div class="pcount" id="pcount" hidden aria-live="assertive"></div>
+
+<script>
+  /* Loader. three.js r187 is an ES module and needs WebGL 2; r147 is the classic build and also runs on
+     WebGL 1. The page uses r187 when it can. If r187 fails before the first frame (a script error or a
+     shader that will not compile), the page reloads once on r147 for the rest of the session.
+     Add -lite to the address for the light preset, -legacy to force r147. */
+  (function () {
+    var tokens = location.hash.slice(1).split('-');
+    window.SW_LOW = (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820) || (navigator.hardwareConcurrency || 8) <= 4 || tokens.indexOf('lite') >= 0;
+    /* safe mode: keep the errors, and on failure offer the Light preset (and the older 3D library) and a report to copy */
+    window.SW_ERRORS = [];
+    window.addEventListener('error', function (e) { if (window.SW_ERRORS.length < 12) window.SW_ERRORS.push(String((e && e.message) || e) + (e && e.filename ? ' @ ' + e.filename.split('/').pop() + ':' + e.lineno : '')); });
+    window.addEventListener('unhandledrejection', function (e) { if (window.SW_ERRORS.length < 12) window.SW_ERRORS.push('promise: ' + String(e && e.reason && (e.reason.message || e.reason))); });
+    window.SW_FAIL = function (msg) { document.body.classList.add('failed'); if (msg) document.getElementById('failMsg').textContent = msg;
+      var lite = document.getElementById('failLite'), copy = document.getElementById('failCopy'), box = document.getElementById('failReport');
+      if (lite && !lite.dataset.on) { lite.dataset.on = 1; lite.onclick = function () { try { sessionStorage.setItem('sw-three', 'legacy'); } catch (e) {} location.hash = 'hero-hover-day-lite-legacy'; location.reload(); }; }
+      if (copy && !copy.dataset.on) { copy.dataset.on = 1; copy.onclick = function () {
+        var gl = null, info = 'none'; try { var c = document.createElement('canvas'); gl = c.getContext('webgl2') || c.getContext('webgl'); if (gl) { var d = gl.getExtension('WEBGL_debug_renderer_info'); info = (gl instanceof (window.WebGL2RenderingContext || Object) ? 'WebGL2' : 'WebGL1') + ' · ' + (d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } } catch (e) {}
+        var r = ['Saltwind Dune Skiff error report', 'Time: ' + new Date().toISOString(), 'Browser: ' + navigator.userAgent, 'Screen: ' + screen.width + 'x' + screen.height + ' @' + devicePixelRatio, 'WebGL: ' + info, '3D library: ' + ((window.SW_THREE && window.SW_THREE.url) || '?'), 'Message: ' + document.getElementById('failMsg').textContent, 'Errors:'].concat(window.SW_ERRORS.length ? window.SW_ERRORS : ['(none caught)']).join('\n');
+        box.value = r; box.hidden = false; box.select(); try { navigator.clipboard.writeText(r).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select and copy the text below'; }); } catch (e) { copy.textContent = 'Select and copy the text below'; } }; } };
+    var shown = 0, bar = document.getElementById('loadBar'), label = document.getElementById('loadLabel');
+    window.SW_PROGRESS = function (p, text) {
+      if (p < shown) return; shown = p;
+      bar.style.transform = 'scaleX(' + Math.max(0.04, Math.min(1, p)) + ')'; bar.parentNode.setAttribute('aria-valuenow', Math.round(p * 100));
+      if (text) label.textContent = text;
+      /* the drawing: each line runs over 45% of the progress, starting at its own point */
+      var lsk = document.querySelector('.lsk');
+      if (lsk) {
+        lsk.classList.add('go'); if (p > 0.85) lsk.classList.add('lit');
+        Array.prototype.forEach.call(lsk.querySelectorAll('path[data-d]:not(.sand)'), function (el) {
+          el.style.strokeDashoffset = String(Math.max(0, Math.min(1, 1 - (p - +el.dataset.d) / 0.45)));
+        });
+      }
+    };
+    var legacy = tokens.indexOf('legacy') >= 0, gl2 = false, gl1 = false;
+    try { if (sessionStorage.getItem('sw-three') === 'legacy') legacy = true; } catch (e) { /* storage blocked */ }
+    try { gl2 = !!document.createElement('canvas').getContext('webgl2'); if (!gl2) gl1 = !!document.createElement('canvas').getContext('webgl'); } catch (e) { /* no WebGL */ }
+    if (!gl2 && !gl1) { window.SW_FAIL(); return; }
+    if (!gl2) legacy = true;
+    window.SW_THREE = legacy
+      ? { url: 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js', module: false }
+      : { url: 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js', module: true };
+    window.SW_RETRY_LEGACY = function () {
+      if (!window.SW_THREE.module || window.SW_RETRYING) return false;
+      window.SW_RETRYING = true;
+      try { sessionStorage.setItem('sw-three', 'legacy'); } catch (e) { location.hash = (location.hash.slice(1) ? location.hash.slice(1) + '-' : 'hero-hover-day-') + 'legacy'; }
+      location.reload(); return true;
+    };
+    window.addEventListener('error', function () {
+      if (document.body.classList.contains('ready')) return;
+      if (!window.SW_RETRY_LEGACY()) window.SW_FAIL();
+    });
+    var files = ['compat', 'keymap', 'core', 'materials', 'marks', 'ship-hull', 'ship-parts', 'post', 'scene', 'fx', 'vapor', 'crew', 'details', 'interior', 'boarding', 'ship05', 'weapons', 'hangar', 'base', 'wingman', 'world', 'targets', 'app', 'ui', 'play', 'settings', 'portfolio', 'experience', 'paint', 'prefs', 'photo', 'tune', 'flyby'];
+    function go() {
+      if (!window.THREE) { if (!window.SW_RETRY_LEGACY()) window.SW_FAIL('The 3D library could not load. Check your connection and reload to try again.'); return; }
+      window.SW_PROGRESS(0.1, 'Assembling the skiff');
+      files.forEach(function (f) {
+        var s = document.createElement('script'); s.src = 'js/' + f + '.js'; s.async = false;
+        s.onerror = function () { window.SW_FAIL('Part of the page could not load. Reload to try again.'); };
+        document.body.appendChild(s);
+      });
+    }
+    window.SW_PROGRESS(0.04, 'Loading the 3D library');
+    if (window.SW_THREE.module) {
+      window.SW_GO = go;
+      var m = document.createElement('script'); m.type = 'module';
+      m.textContent = "import * as T from '" + window.SW_THREE.url + "'; window.THREE = T; window.SW_GO();";
+      m.onerror = function () { if (!window.THREE) go(); };
+      document.body.appendChild(m);
+      setTimeout(function () { if (!window.THREE && !window.SW_RETRYING) go(); }, 20000);
+    } else {
+      var c = document.createElement('script'); c.src = window.SW_THREE.url; c.onload = go; c.onerror = go;
+      document.body.appendChild(c);
+    }
+  })();
+</script>
+
+</body></html>
