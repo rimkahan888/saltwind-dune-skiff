@@ -9,7 +9,7 @@ An interactive, **100% procedural 3D desert skiff** built entirely in vanilla Ja
 ## Preview
 
 ![Saltwind Dune Skiff — Procedural 3D WebGL Scene](docs/screenshots/saltwind-hero.png)
-*The weathered red-and-white Saltwind Dune Skiff hovering at Saltwind Hangar 07 at dusk—complete with procedural dunes, floodlights, crew & ground vehicles, wing-mounted ordnance, glowing thrusters, live flight telemetry, and armor/wear sliders.*
+*The factory-fresh red-and-white Saltwind Dune Skiff (starting at 0% wear) hovering at Saltwind Hangar 07 at dusk—complete with procedural dunes, floodlights, crew & ground vehicles, wing-mounted ordnance, glowing thrusters, live flight telemetry, and armor/wear sliders.*
 
 ---
 

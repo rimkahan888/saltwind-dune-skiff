@@ -762,8 +762,8 @@ try { if (localStorage.getItem('sw-reduce') === '1') { var mm0 = window.matchMed
       <label class="cap" for="wear">Wear</label>
       <div class="slider" data-tip="Paint wear, from fresh to derelict">
         <svg class="i i-layers"><use href="#i-wear"/></svg>
-        <input type="range" id="wear" min="0" max="100" step="1" value="55" aria-valuetext="55 percent worn">
-        <output id="wearOut" for="wear">55%</output>
+        <input type="range" id="wear" min="0" max="100" step="1" value="0" autocomplete="off" aria-valuetext="0 percent worn">
+        <output id="wearOut" for="wear">0%</output>
       </div>
     </div>
   </nav>
@@ -1147,7 +1147,7 @@ try { if (localStorage.getItem('sw-reduce') === '1') { var mm0 = window.matchMed
       if (!window.THREE) { if (!window.SW_RETRY_LEGACY()) window.SW_FAIL('The 3D library could not load. Check your connection and reload to try again.'); return; }
       window.SW_PROGRESS(0.1, 'Assembling the skiff');
       files.forEach(function (f) {
-        var s = document.createElement('script'); s.src = 'js/' + f + '.js'; s.async = false;
+        var s = document.createElement('script'); s.src = 'js/' + f + '.js?v=2'; s.async = false;
         s.onerror = function () { window.SW_FAIL('Part of the page could not load. Reload to try again.'); };
         document.body.appendChild(s);
       });

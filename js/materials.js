@@ -1,7 +1,7 @@
 /* materials.js: procedural weathering (chipped paint, rust, cracks, sand dust) injected into the standard PBR shader */
 (function () {
   const SW = window.SW;
-  SW.uni = { gDew: { value: 0 }, gDust: { value: 0 }, gLit: { value: 1 }, soot: { value: [new THREE.Vector4(), new THREE.Vector4()] }, blast: { value: 0 }, wear: { value: 0.55 }, marks: { value: null }, explode: { value: 0 }, sand: { value: SW.col('#C99A5E') }, bump: { value: 0.014 },
+  SW.uni = { gDew: { value: 0 }, gDust: { value: 0 }, gLit: { value: 1 }, soot: { value: [new THREE.Vector4(), new THREE.Vector4()] }, blast: { value: 0 }, wear: { value: 0 }, marks: { value: null }, explode: { value: 0 }, sand: { value: SW.col('#C99A5E') }, bump: { value: 0.014 },
     fogSun: { value: new THREE.Vector3(0, 1, 0) }, dust: { value: 0 }, fogGlowDir: { value: new THREE.Vector3(1, 0, 0) }, fogGlowCol: { value: new THREE.Color(0, 0, 0) },
     livA: { value: new THREE.Color(1, 1, 1) }, livB: { value: new THREE.Color(1, 0, 0) }, livOn: { value: 0 }, livRef: { value: new THREE.Vector2(0.578, 0.192) }, finish: { value: new THREE.Vector4(0, 0, 1, 0) }, fogSunCol: { value: new THREE.Color(0, 0, 0) } };
   /* hand these to any material whose shader is patched, so the fog can glow toward the sun */

@@ -306,7 +306,7 @@
     $$('[data-view]').forEach((b) => b.addEventListener('click', () => { setView(b.dataset.view); lastTouch = performance.now(); }));
     $('#armor').addEventListener('input', (e) => { st.exT = +e.target.value / 100; });
     { const w = $('#wear'), out = $('#wearOut'), sync = () => { const v = Math.round(+w.value); SW.uni.wear.value = v / 100; w.style.setProperty('--v', v + '%'); if (out) out.textContent = v + '%'; w.setAttribute('aria-valuetext', v + ' percent worn'); };
-      if (w) { w.addEventListener('input', sync); sync(); } }
+      if (w) { w.value = '0'; w.addEventListener('input', sync); sync(); } }
     $('#orbit').addEventListener('click', (e) => { orbit = !orbit; e.currentTarget.setAttribute('aria-pressed', orbit); });
     const themeDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
     let userHour = null;
